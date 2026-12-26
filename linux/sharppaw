@@ -1,0 +1,45 @@
+#!/bin/sh
+# Switches the kitten on or off: sharppaw [on|off]. Without a word it toggles.
+# GNOME 45 and later uses the extension, other X11 desktops use overlay.js.
+UUID=sharppaw@sharathspawar.github.io
+want=${1:-toggle}
+case "$want" in on|off|toggle) ;; *) echo "Usage: sharppaw [on|off]" >&2; exit 2 ;; esac
+
+say() {
+  echo "SharpPaw: $1"
+  if command -v notify-send >/dev/null; then notify-send -i sharppaw SharpPaw "$1" 2>/dev/null; fi
+}
+
+shell=$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+  --method org.freedesktop.DBus.Properties.Get org.gnome.Shell ShellVersion 2>/dev/null |
+  sed -n "s/[^0-9]*\([0-9]*\).*/\1/p")
+
+if [ "${shell:-0}" -ge 45 ]; then
+  list=$(gsettings get org.gnome.shell enabled-extensions)
+  case "$list" in *"'$UUID'"*) now=on ;; *) now=off ;; esac
+  if [ "$want" = toggle ]; then
+    if [ "$now" = on ]; then want=off; else want=on; fi
+  fi
+  if [ "$want" = off ]; then
+    if [ "$now" = on ]; then gnome-extensions disable "$UUID"; fi
+    exit
+  fi
+  if gnome-extensions info "$UUID" >/dev/null 2>&1; then
+    exec gnome-extensions enable "$UUID"
+  fi
+  # Just installed: GNOME only looks for new extensions at login.
+  if [ "$now" = off ]; then
+    case "$list" in
+      *"[]") list="['$UUID']" ;;
+      *) list="${list%]}, '$UUID']" ;;
+    esac
+    gsettings set org.gnome.shell enabled-extensions "$list"
+  fi
+  say "Log out and back in once, and the kitten will be there."
+elif [ "$XDG_SESSION_TYPE" = wayland ] || [ -z "$DISPLAY" ]; then
+  say "This desktop is not supported on Wayland. Pick an X11 (Xorg) session at the login screen."
+  exit 1
+else
+  export GDK_BACKEND=x11
+  exec gjs -m /usr/share/sharppaw/linux/overlay.js "$want"
+fi

@@ -5,6 +5,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -18,10 +19,12 @@ const FEET_X = 130, FEET_Y = 92; // where the kitten stands inside the drawing
 const LASER = 20;                // size of the laser drawing, dot in the middle
 // GNOME on Wayland really does report right as button 2 and middle as button 3
 // here (maskmap in mutter's meta-seat-impl.c).
+// GNOME 45 to 49 can also run on X11, where they have their usual order.
+const WAYLAND = Meta.is_wayland_compositor?.() ?? true;
 const BUTTONS = [
   ['left', Clutter.ModifierType.BUTTON1_MASK],
-  ['right', Clutter.ModifierType.BUTTON2_MASK],
-  ['middle', Clutter.ModifierType.BUTTON3_MASK],
+  [WAYLAND ? 'right' : 'middle', Clutter.ModifierType.BUTTON2_MASK],
+  [WAYLAND ? 'middle' : 'right', Clutter.ModifierType.BUTTON3_MASK],
 ];
 const LEFT = Clutter.ModifierType.BUTTON1_MASK;
 const CALM = ['idle', 'sit', 'sleep'];
@@ -29,6 +32,19 @@ const CALM = ['idle', 'sit', 'sleep'];
 function paint(area, draw) {
   const cr = area.get_context();
   try { draw(new CairoCanvas(cr)); } finally { cr.$dispose(); }
+}
+
+// GNOME renamed these functions in 48 and 49; the ?. picks the one that exists.
+function findTracker() {
+  return global.backend.get_cursor_tracker?.() ?? Meta.CursorTracker.get_for_display(global.display);
+}
+function keepOnTop(on) { // keeps the kitten above full-screen windows
+  if (global.compositor.disable_unredirect) global.compositor[on ? 'disable_unredirect' : 'enable_unredirect']();
+  else Meta[on ? 'disable_unredirect_for_display' : 'enable_unredirect_for_display'](global.display);
+}
+function showPointer(tracker, on) {
+  if (tracker.inhibit_cursor_visibility) tracker[on ? 'uninhibit_cursor_visibility' : 'inhibit_cursor_visibility']();
+  else tracker.set_pointer_visible(on);
 }
 
 const clock = () => GLib.get_monotonic_time() / 1000; // ms
@@ -58,15 +74,17 @@ export default class KittenCursor extends Extension {
     this._timeline.start();
     this._place();
 
-    global.compositor.disable_unredirect(); // keeps the kitten above full-screen windows
-    this._tracker = global.backend.get_cursor_tracker();
-    this._tracker.inhibit_cursor_visibility();
+    keepOnTop(true);
+    this._tracker = findTracker();
+    showPointer(this._tracker, false);
   }
 
   disable() {
     // Give the pointer back first, whatever happens after.
-    this._tracker?.uninhibit_cursor_visibility();
-    if (this._tracker) global.compositor.enable_unredirect();
+    if (this._tracker) {
+      showPointer(this._tracker, true);
+      keepOnTop(false);
+    }
     this._tracker = null;
     this._timeline?.stop();
     this._timeline = null;
@@ -137,6 +155,9 @@ export default class KittenCursor extends Extension {
       }
       if (this._mods & LEFT && !(mods & LEFT)) mouse.release(now);
       this._mods = mods;
+
+      // Before GNOME 49 other code can switch the pointer back on.
+      if (!this._tracker.inhibit_cursor_visibility && this._tracker.get_pointer_visible()) showPointer(this._tracker, false);
 
       this._laser.set_position(Math.round(x) - LASER / 2, Math.round(y) - LASER / 2);
 

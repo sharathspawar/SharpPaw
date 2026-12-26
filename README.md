@@ -25,19 +25,19 @@ Needs GNOME Shell 50. Tested only on Ubuntu with Wayland.
 git clone https://github.com/sharathspawar/SharpPaw.git
 cd SharpPaw
 mkdir -p ~/.local/share/gnome-shell/extensions
-ln -s "$PWD" ~/.local/share/gnome-shell/extensions/kitten-cursor@local
+ln -s "$PWD" ~/.local/share/gnome-shell/extensions/sharppaw@sharathspawar.github.io
 ```
 
 Log out and back in, then switch it on:
 
 ```bash
-gnome-extensions enable kitten-cursor@local
+gnome-extensions enable sharppaw@sharathspawar.github.io
 ```
 
 To get the normal pointer back:
 
 ```bash
-gnome-extensions disable kitten-cursor@local
+gnome-extensions disable sharppaw@sharathspawar.github.io
 ```
 
 ## Try it in a browser

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SharpPaw
+Comment=Switch the laser dot and kitten pointer on or off
+Exec=sharppaw
+Icon=sharppaw
+Terminal=false
+Categories=Utility;
