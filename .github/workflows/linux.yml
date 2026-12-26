@@ -9,11 +9,11 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: npm test
       - run: sudo apt-get update -q && sudo apt-get install -yq rpm
       - run: linux/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: linux, path: dist/ }
 
   x11:
@@ -21,12 +21,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { name: linux, path: dist }
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ./dist/*.deb xvfb xfwm4 xdotool x11-utils x11-xserver-utils imagemagick dbus-x11 adwaita-icon-theme
       - run: dbus-run-session -- python3 test/x11/test.py shots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: x11-pictures, path: shots/ }
 
@@ -40,8 +40,8 @@ jobs:
         image: ['ubuntu:24.04', 'debian:13', 'fedora:41', 'fedora:43', 'ubuntu:26.04']
     container: ${{ matrix.image }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { name: linux, path: dist }
       - name: Install
         run: |

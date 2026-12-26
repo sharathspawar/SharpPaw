@@ -14,12 +14,32 @@ The dot marks the exact click point, so small text stays easy to point at. The k
 | Click | Reaches a paw to the laser (middle click: both paws) |
 | Hold and move, then let go | Carries a ball of yarn, then drops it |
 | Hold still | Cuddles the yarn |
-| Rest | Chases a ball, sits after 10 s, sleeps after 25 s |
+| Rest | Chases a ball, sits after 6 s, sleeps (zzz) after 8 s |
 | Small shake / hard shake | Purrs / gets dizzy |
 
-## Install
+## Install on Linux
 
-Needs GNOME Shell 50. Tested only on Ubuntu with Wayland.
+| Desktop | Works? |
+|---|---|
+| GNOME 45 to 50 (Ubuntu, Fedora) | Yes |
+| XFCE, Cinnamon, MATE, KDE Plasma on X11 | Yes, with window effects (compositing) on |
+| Other desktops on Wayland | No, Wayland does not let an app follow the pointer there |
+
+Get the `.deb` or `.rpm` from the [releases page](https://github.com/sharathspawar/SharpPaw/releases), then:
+
+```bash
+sudo apt install ./sharppaw_*_all.deb        # Ubuntu, Debian, Mint
+sudo dnf install ./sharppaw-*.noarch.rpm     # Fedora
+sharppaw on
+```
+
+On GNOME, log out and back in once after the first `sharppaw on`. `sharppaw off` brings the normal pointer back. SharpPaw in the app menu does the same as typing `sharppaw`: it switches between on and off.
+
+To build the packages yourself: `sudo apt install rpm`, then `linux/build.sh`. The files land in `dist/`.
+
+## Work on it (GNOME)
+
+Run it straight from this folder:
 
 ```bash
 git clone https://github.com/sharathspawar/SharpPaw.git
@@ -28,17 +48,7 @@ mkdir -p ~/.local/share/gnome-shell/extensions
 ln -s "$PWD" ~/.local/share/gnome-shell/extensions/sharppaw@sharathspawar.github.io
 ```
 
-Log out and back in, then switch it on:
-
-```bash
-gnome-extensions enable sharppaw@sharathspawar.github.io
-```
-
-To get the normal pointer back:
-
-```bash
-gnome-extensions disable sharppaw@sharathspawar.github.io
-```
+Log out and back in, then run `gnome-extensions enable sharppaw@sharathspawar.github.io`.
 
 ## Try it in a browser
 
@@ -49,7 +59,13 @@ gnome-extensions disable sharppaw@sharathspawar.github.io
 - `src/brain.js` decides what the kitten does. The limits are at the top. Saving the file updates the desktop kitten straight away.
 - `src/kitten.js` holds its size and speed, `src/actions.js` its movements and `src/cat.js` its looks. These need a logout.
 
-Run the tests with `npm test` (needs Node.js).
+## Tests
+
+- `npm test`: what the kitten decides to do (needs Node.js).
+- `test/gnome/run.sh`: the GNOME extension, in an invisible session with a simulated mouse.
+- `test/x11/test.py`: the installed package on a virtual X11 screen.
+
+GitHub runs all of them on every pull request, GNOME 46 to 50 included.
 
 ## Known limits
 
