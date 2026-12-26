@@ -60,12 +60,17 @@ export default class KittenCursor extends Extension {
 
     global.compositor.disable_unredirect(); // keeps the kitten above full-screen windows
     this._tracker = global.backend.get_cursor_tracker();
+    // Without this GNOME sends no clicks to windows while the pointer is hidden.
+    this._seat = Clutter.get_default_backend().get_default_seat();
+    this._seat.inhibit_unfocus();
     this._tracker.inhibit_cursor_visibility();
   }
 
   disable() {
     // Give the pointer back first, whatever happens after.
     this._tracker?.uninhibit_cursor_visibility();
+    this._seat?.uninhibit_unfocus();
+    this._seat = null;
     if (this._tracker) global.compositor.enable_unredirect();
     this._tracker = null;
     this._timeline?.stop();
