@@ -1,0 +1,176 @@
+// The desktop version: hides the real pointer, draws a laser dot in its exact
+// place, and lets the kitten run after it.
+// GNOME calls enable() and disable(). The lock screen always gets the normal pointer.
+
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import St from 'gi://St';
+import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import { CairoCanvas } from './src/cairo-canvas.js';
+import { drawCat, drawLaser } from './src/cat.js';
+import { Kitten, SCALE } from './src/kitten.js';
+
+const WIDTH = 260, HEIGHT = 132; // room for the ball chase on either side
+const FEET_X = 130, FEET_Y = 92; // where the kitten stands inside the drawing
+const LASER = 20;                // size of the laser drawing, dot in the middle
+// GNOME on Wayland really does report right as button 2 and middle as button 3
+// here (maskmap in mutter's meta-seat-impl.c).
+const BUTTONS = [
+  ['left', Clutter.ModifierType.BUTTON1_MASK],
+  ['right', Clutter.ModifierType.BUTTON2_MASK],
+  ['middle', Clutter.ModifierType.BUTTON3_MASK],
+];
+const LEFT = Clutter.ModifierType.BUTTON1_MASK;
+const CALM = ['idle', 'sit', 'sleep'];
+
+function paint(area, draw) {
+  const cr = area.get_context();
+  try { draw(new CairoCanvas(cr)); } finally { cr.$dispose(); }
+}
+
+const clock = () => GLib.get_monotonic_time() / 1000; // ms
+
+export default class KittenCursor extends Extension {
+  enable() {
+    const [x, y, mods] = global.get_pointer();
+    this._kitten = new Kitten(x, y, clock());
+    this._mods = mods;
+    this._last = clock();
+    this._ticks = 0;
+    this._brain = null;
+    this._lastError = null;
+
+    this._area = new St.DrawingArea({ width: WIDTH, height: HEIGHT, reactive: false });
+    this._area.connect('repaint', () => this._draw());
+    global.stage.add_child(this._area);
+    this._laser = new St.DrawingArea({ width: LASER, height: LASER, reactive: false });
+    this._laser.connect('repaint', (area) => paint(area, (ctx) => drawLaser(ctx, LASER / 2, LASER / 2)));
+    global.stage.add_child(this._laser);
+
+    this._loadBrain();
+    this._watchBrain();
+
+    this._timeline = new Clutter.Timeline({ actor: this._area, duration: 1000, repeat_count: -1 });
+    this._timeline.connect('new-frame', () => this._frame());
+    this._timeline.start();
+    this._place();
+
+    global.compositor.disable_unredirect(); // keeps the kitten above full-screen windows
+    this._tracker = global.backend.get_cursor_tracker();
+    this._tracker.inhibit_cursor_visibility();
+  }
+
+  disable() {
+    // Give the pointer back first, whatever happens after.
+    this._tracker?.uninhibit_cursor_visibility();
+    if (this._tracker) global.compositor.enable_unredirect();
+    this._tracker = null;
+    this._timeline?.stop();
+    this._timeline = null;
+    if (this._reloadId) GLib.source_remove(this._reloadId);
+    this._reloadId = 0;
+    this._monitor?.cancel();
+    this._monitor = null;
+    this._area?.destroy();
+    this._laser?.destroy();
+    this._area = this._laser = this._kitten = this._brain = null;
+  }
+
+  // The ?v= makes GNOME read the file again; it otherwise keeps the first copy
+  // until you log out.
+  async _loadBrain() {
+    try {
+      const brain = await import(`${this.dir.get_uri()}/src/brain.js?v=${GLib.get_real_time()}`);
+      if (!this._area) return; // switched off while loading
+      this._brain = brain;
+      this._lastError = null;
+    } catch (err) {
+      this._report(err);
+    }
+  }
+
+  // Saving brain.js updates the kitten straight away.
+  _watchBrain() {
+    this._monitor = this.dir.get_child('src').monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+    this._monitor.connect('changed', (_m, file, other) => {
+      if (![file, other].some((f) => f?.get_basename() === 'brain.js')) return;
+      if (this._reloadId) GLib.source_remove(this._reloadId);
+      this._reloadId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+        this._reloadId = 0;
+        this._loadBrain();
+        return GLib.SOURCE_REMOVE;
+      });
+    });
+  }
+
+  _report(err) {
+    const text = `${err?.message ?? err}`;
+    if (!this._area || text === this._lastError) return; // once per problem, not 60 times a second
+    this._lastError = text;
+    console.error(`SharpPaw, brain.js: ${text}`);
+    Main.notify('SharpPaw: problem in brain.js', text);
+  }
+
+  _think(input) {
+    if (!this._brain) return 'idle';
+    try {
+      const { trail, ...rest } = input;
+      const shake = this._brain.measureShake(trail);
+      return this._brain.chooseAction({ ...rest, shake });
+    } catch (err) {
+      this._report(err);
+      return 'idle';
+    }
+  }
+
+  _frame() {
+    try {
+      const now = clock();
+      const [x, y, mods] = global.get_pointer();
+      const { mouse, player } = this._kitten;
+      if (x !== mouse.x || y !== mouse.y) mouse.move(x, y, now);
+      for (const [name, mask] of BUTTONS) {
+        if (mods & mask && !(this._mods & mask)) mouse.press(name, now);
+      }
+      if (this._mods & LEFT && !(mods & LEFT)) mouse.release(now);
+      this._mods = mods;
+
+      this._laser.set_position(Math.round(x) - LASER / 2, Math.round(y) - LASER / 2);
+
+      const input = this._kitten.read(now);
+      try {
+        this._kitten.play(this._think(input));
+      } catch (err) { // the brain returned a name that does not exist
+        this._report(err);
+        this._kitten.play('idle');
+      }
+
+      // Save power: a quarter of the frames is enough for a resting kitten.
+      if (input.idleMs > 1000 && CALM.includes(player.name) && ++this._ticks % 4) return;
+      this._kitten.update(Math.min(0.1, (now - this._last) / 1000), global.stage.width);
+      this._last = now;
+      this._place();
+      this._area.queue_repaint();
+    } catch (err) {
+      // Never leave the desktop without a pointer.
+      console.error(err, 'SharpPaw stopped');
+      this.disable();
+    }
+  }
+
+  _place() {
+    this._area.set_position(Math.round(this._kitten.x) - FEET_X, Math.round(this._kitten.y) - FEET_Y);
+    if (global.stage.get_last_child() !== this._laser) { // something opened above us
+      global.stage.set_child_above_sibling(this._area, null);
+      global.stage.set_child_above_sibling(this._laser, null);
+    }
+  }
+
+  _draw() {
+    const { heading, pose } = this._kitten.player;
+    paint(this._area, (ctx) => drawCat(ctx, { x: FEET_X, y: FEET_Y, scale: SCALE, heading, pose, t: clock() / 1000 }));
+  }
+}
