@@ -1,6 +1,6 @@
 // SharpPaw for X11 desktops without GNOME Shell: XFCE, Cinnamon, MATE, KDE on X11.
 // Two small see-through windows, one for the kitten and one for the laser dot.
-// Usage: gjs -m overlay.js [on|off|toggle]
+// Started and stopped by the sharppaw command: gjs -m overlay.js on|off
 
 import Cairo from 'cairo';
 import Gdk from 'gi://Gdk?version=3.0';
@@ -47,11 +47,13 @@ function floating(width, height, draw) {
   return win;
 }
 
+const seeThrough = () => {
+  const screen = Gdk.Screen.get_default();
+  return screen.get_rgba_visual() !== null && screen.is_composited();
+};
+
 function start(app) {
   const screen = Gdk.Screen.get_default();
-  if (!screen.get_rgba_visual() || !screen.is_composited()) {
-    throw new Error('Your desktop has window effects (compositing) switched off. Switch them on and try again.');
-  }
   const root = screen.get_root_window();
   const device = Gdk.Display.get_default().get_default_seat().get_pointer();
   const readMouse = () => root.get_device_position(device).slice(-3); // x, y, buttons
@@ -103,29 +105,46 @@ function start(app) {
   });
 }
 
-const want = ARGV[0] ?? 'toggle';
+const want = ARGV[0] ?? 'on';
 const app = new Gtk.Application({ application_id: 'io.github.sharathspawar.SharpPaw' });
 const quit = new Gio.SimpleAction({ name: 'quit' });
 quit.connect('activate', () => app.quit());
 app.add_action(quit);
 
 let failed = false, started = false;
+function begin() {
+  try {
+    start(app);
+  } catch (err) {
+    fail(err.message);
+  }
+}
+function fail(text) {
+  printerr(`SharpPaw: ${text}`);
+  const note = new Gio.Notification();
+  note.set_title('SharpPaw');
+  note.set_body(text);
+  app.send_notification(null, note);
+  failed = true;
+  app.quit();
+}
 app.connect('activate', () => {
   if (started) return;
   started = true;
-  try {
-    start(app);
-    app.hold();
-  } catch (err) {
-    printerr(`SharpPaw: ${err.message}`);
-    failed = true;
-    app.quit();
-  }
+  app.hold();
+  // At login the desktop may still be starting its window effects.
+  let tries = 40;
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+    if (seeThrough()) begin();
+    else if (--tries) return GLib.SOURCE_CONTINUE;
+    else fail('Your desktop has window effects (compositing) switched off. Switch them on and try again.');
+    return GLib.SOURCE_REMOVE;
+  });
 });
 
 app.register(null);
 if (app.is_remote) { // SharpPaw is already running
-  if (want !== 'on') app.activate_action('quit', null);
+  if (want === 'off') app.activate_action('quit', null);
   Gio.bus_get_sync(Gio.BusType.SESSION, null).flush_sync(null);
 } else if (want !== 'off') {
   app.run([]);

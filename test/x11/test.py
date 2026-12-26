@@ -11,6 +11,7 @@ os.makedirs(OUT, exist_ok=True)
 fb = tempfile.mkdtemp()
 log = os.path.join(OUT, "sharppaw.log")
 env = {**os.environ, "DISPLAY": ":77", "SHARPPAW_LOG": "1"}
+env["XDG_CONFIG_HOME"] = tempfile.mkdtemp()  # nobody's real settings
 env.pop("WAYLAND_DISPLAY", None)
 env.pop("XDG_SESSION_TYPE", None)
 results = []
@@ -86,9 +87,9 @@ mouse("mousemove", *SPOT)
 time.sleep(0.5)
 check("normal pointer at the start", arrow("1-before"))
 
-app = start("sharppaw", "on", stdout=open(log, "w"), stderr=subprocess.STDOUT)
+app = start("sharppaw", "login", stdout=open(log, "w"), stderr=subprocess.STDOUT)
 time.sleep(3)
-check("running", app.poll() is None, open(log).read()[:300] if app.poll() is not None else "")
+check("the first login switches it on", app.poll() is None, open(log).read()[:300] if app.poll() is not None else "")
 check("real pointer hidden", not arrow("2-on"))
 r, g, b = pixels(os.path.join(OUT, "2-on.png"), *SPOT, 0)[0]
 check("red dot on the pointer", r > 200 and g < 80 and b < 80, (r, g, b))
@@ -147,6 +148,8 @@ try:
 except subprocess.TimeoutExpired:
     pass
 check("off: it stops", app.poll() is not None)
+run("sharppaw", "login")  # returns at once if it stays off, see the next check
+check("off: the next login leaves it off", not subprocess.run(["pgrep", "-f", "sharppaw/linux/overlay.js"]).returncode == 0)
 mouse("mousemove", *SPOT)
 time.sleep(0.7)
 check("off: real pointer is back", arrow("7-off"))
