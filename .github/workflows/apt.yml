@@ -1,0 +1,62 @@
+# Puts every published release on the apt download page, so that
+# "sudo apt install sharppaw" finds it, then installs it the way the README says.
+name: Apt page
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: apt-page
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the .deb of every release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir debs
+          for tag in $(gh release list --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" --pattern '*.deb' --dir debs
+          done
+          ls -l debs
+      - name: Sign and build
+        env: { KEY: '${{ secrets.APT_SIGNING_KEY }}' }
+        run: |
+          sudo apt-get install -yq apt-utils
+          printf '%s' "$KEY" | gpg --batch --import
+          linux/apt/build.sh debs site
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  install:
+    needs: publish
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:24.04', 'ubuntu:26.04', 'debian:13']
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: apt-get update -q && apt-get install -yq sudo wget ca-certificates
+      - name: Run the commands from the README
+        env: { DEBIAN_FRONTEND: noninteractive }
+        run: |
+          awk '/^### Ubuntu, Debian, Mint/{on=1} on && /^```$/{exit} on && code{print} on && /^```bash/{code=1}' README.md > commands.sh
+          sed -i 's/apt install /apt install -y /' commands.sh
+          cat commands.sh
+          sh -ex commands.sh
+          dpkg -s sharppaw | grep -E '^(Package|Version|Status)'
+          test -x /usr/bin/sharppaw
