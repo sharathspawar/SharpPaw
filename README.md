@@ -92,6 +92,14 @@ GitHub runs all of them on every pull request, GNOME 46 to 50 included.
 - It uses extra CPU while the mouse moves, and so some battery.
 - A very quick tap can be missed by the paw animation. The click itself still works.
 
+## Buy me a chai
+
+SharpPaw is free, and everything in it stays free. If the kitten makes you smile and you want to say thanks, you can send a chai by UPI. Only if you want to.
+
+<img src="docs/upi.png" width="180" alt="QR code for the UPI ID sharathspawar@oksbi">
+
+UPI ID: `sharathspawar@oksbi`
+
 ## License
 
 [MIT](LICENSE)
