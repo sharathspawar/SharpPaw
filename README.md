@@ -30,10 +30,11 @@ Get the `.deb` or `.rpm` from the [releases page](https://github.com/sharathspaw
 ```bash
 sudo apt install ./sharppaw_*_all.deb        # Ubuntu, Debian, Mint
 sudo dnf install ./sharppaw-*.noarch.rpm     # Fedora
-sharppaw on
 ```
 
-On GNOME, log out and back in once after the first `sharppaw on`. `sharppaw off` brings the normal pointer back. While it is on, it also starts by itself at login. SharpPaw in the app menu does the same as typing `sharppaw`: it switches between on and off.
+Log out and back in once, and the kitten is there. It comes back at every login until you switch it off.
+
+`sharppaw off` brings the normal pointer back, and it stays that way. `sharppaw on` starts the kitten again. SharpPaw in the app menu switches between the two.
 
 To build the packages yourself: `sudo apt install rpm`, then `linux/build.sh`. The files land in `dist/`.
 

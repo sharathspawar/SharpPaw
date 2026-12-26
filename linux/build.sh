@@ -13,6 +13,7 @@ mkdir -p dist
 
 install -Dm755 linux/sharppaw "$root/usr/bin/sharppaw"
 install -Dm644 linux/sharppaw.desktop "$root/usr/share/applications/sharppaw.desktop"
+install -Dm644 linux/sharppaw-login.desktop "$root/etc/xdg/autostart/sharppaw-login.desktop"
 install -Dm644 assets/icon.png "$root/usr/share/icons/hicolor/256x256/apps/sharppaw.png"
 install -Dm644 LICENSE "$root/usr/share/doc/sharppaw/copyright"
 install -Dm644 -t "$ext" extension.js metadata.json
@@ -49,6 +50,7 @@ $about.
 %install
 cp -r "$root/." "%{buildroot}/"
 %files
+/etc/xdg/autostart/sharppaw-login.desktop
 /usr/bin/sharppaw
 /usr/share/applications/sharppaw.desktop
 /usr/share/icons/hicolor/256x256/apps/sharppaw.png

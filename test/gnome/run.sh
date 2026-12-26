@@ -49,17 +49,23 @@ gnome-shell --version
 
 if [ "$mode" = package ]; then # like a new user: GNOME was already running during the install
   mv "$system" "$TMP/away"; shell_on; mv "$TMP/away" "$system"
-  $sharppaw on
+  $sharppaw login
   gsettings get org.gnome.shell enabled-extensions
   shell_off
+  gsettings set org.gnome.shell enabled-extensions "[]"; rm -rf "$XDG_CONFIG_HOME/sharppaw" # a second new user
 fi
 cp -r "$here/driver" "$own/driver@sharppaw.test"
 shell_on
 gsettings set org.gnome.shell welcome-dialog-last-shown-version 99 2>/dev/null
-[ "$mode" = folder ] && $sharppaw on
+$sharppaw login # the first login switches it on
 gnome-extensions enable driver@sharppaw.test
 for _ in $(seq 120); do grep -q DONE "$SHARPPAW_RESULT" 2>/dev/null && break; sleep 0.5; done
 cat "$SHARPPAW_RESULT" 2>/dev/null || echo "FAIL no result"
+$sharppaw off; $sharppaw login; sleep 1
+case "$(gsettings get org.gnome.shell enabled-extensions)" in
+  *"$uuid"*) echo "FAIL switched off, but the next login brought it back" | tee -a "$SHARPPAW_RESULT" ;;
+  *) echo "PASS switched off stays off at the next login" ;;
+esac
 shell_off
 grep -iE "sharppaw|kitten|JS ERROR" "$TMP/shell.log" | head
 grep -q DONE "$SHARPPAW_RESULT" 2>/dev/null && ! grep -q FAIL "$SHARPPAW_RESULT"

@@ -1,45 +1,66 @@
 #!/bin/sh
-# Switches the kitten on or off: sharppaw [on|off]. Without a word it toggles.
+# Switches the kitten on or off: sharppaw [on|off]. Without a word it changes
+# to the other. "sharppaw login" runs at every login: the first time it switches
+# the kitten on, after that it follows what the user chose last.
 # GNOME 45 and later uses the extension, other X11 desktops use overlay.js.
 UUID=sharppaw@sharathspawar.github.io
+APP=io.github.sharathspawar.SharpPaw
 want=${1:-toggle}
-case "$want" in on|off|toggle) ;; *) echo "Usage: sharppaw [on|off]" >&2; exit 2 ;; esac
+case "$want" in on|off|toggle|login) ;; *) echo "Usage: sharppaw [on|off]" >&2; exit 2 ;; esac
+
+file=${XDG_CONFIG_HOME:-$HOME/.config}/sharppaw/state
+chosen=$(cat "$file" 2>/dev/null)
+remember() { mkdir -p "$(dirname "$file")" && echo "$1" >"$file"; }
 
 say() {
   echo "SharpPaw: $1"
   if command -v notify-send >/dev/null; then notify-send -i sharppaw SharpPaw "$1" 2>/dev/null; fi
 }
 
-shell=$(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
-  --method org.freedesktop.DBus.Properties.Get org.gnome.Shell ShellVersion 2>/dev/null |
+call() { gdbus call --session --timeout 5 "$@" 2>/dev/null; }
+shell=$(call --dest org.gnome.Shell --object-path /org/gnome/Shell \
+  --method org.freedesktop.DBus.Properties.Get org.gnome.Shell ShellVersion |
   sed -n "s/[^0-9]*\([0-9]*\).*/\1/p")
 
 if [ "${shell:-0}" -ge 45 ]; then
   list=$(gsettings get org.gnome.shell enabled-extensions)
   case "$list" in *"'$UUID'"*) now=on ;; *) now=off ;; esac
-  if [ "$want" = toggle ]; then
-    if [ "$now" = on ]; then want=off; else want=on; fi
-  fi
-  if [ "$want" = off ]; then
-    if [ "$now" = on ]; then gnome-extensions disable "$UUID"; fi
-    exit
-  fi
-  if gnome-extensions info "$UUID" >/dev/null 2>&1; then
-    exec gnome-extensions enable "$UUID"
-  fi
-  # Just installed: GNOME only looks for new extensions at login.
-  if [ "$now" = off ]; then
-    case "$list" in
-      *"[]") list="['$UUID']" ;;
-      *) list="${list%]}, '$UUID']" ;;
-    esac
-    gsettings set org.gnome.shell enabled-extensions "$list"
-  fi
-  say "Log out and back in once, and the kitten will be there."
 elif [ "$XDG_SESSION_TYPE" = wayland ] || [ -z "$DISPLAY" ]; then
+  if [ "$want" = login ]; then exit; fi
   say "This desktop is not supported on Wayland. Pick an X11 (Xorg) session at the login screen."
   exit 1
 else
+  shell=
+  case "$(call --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.NameHasOwner $APP)" in *true*) now=on ;; *) now=off ;; esac
+fi
+
+case "$want" in
+  toggle) if [ "$now" = on ]; then want=off; else want=on; fi ;;
+  login)
+    if [ "$chosen" = off ]; then exit; fi
+    if [ -n "$shell" ] && [ -n "$chosen" ]; then exit; fi # GNOME remembers by itself
+    want=on ;;
+esac
+remember "$want"
+
+if [ -z "$shell" ]; then
   export GDK_BACKEND=x11
   exec gjs -m /usr/share/sharppaw/linux/overlay.js "$want"
 fi
+if [ "$want" = off ]; then
+  if [ "$now" = on ]; then gnome-extensions disable "$UUID"; fi
+  exit
+fi
+if gnome-extensions info "$UUID" >/dev/null 2>&1; then
+  exec gnome-extensions enable "$UUID"
+fi
+# Just installed: GNOME only looks for new extensions at login.
+if [ "$now" = off ]; then
+  case "$list" in
+    *"[]") list="['$UUID']" ;;
+    *) list="${list%]}, '$UUID']" ;;
+  esac
+  gsettings set org.gnome.shell enabled-extensions "$list"
+fi
+say "Log out and back in once, and the kitten will be there."

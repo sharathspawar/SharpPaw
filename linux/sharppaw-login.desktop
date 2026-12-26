@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=SharpPaw
+Comment=Brings the kitten back at login, unless it was switched off
+Exec=sharppaw login
+Icon=sharppaw
+NoDisplay=true

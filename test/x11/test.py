@@ -87,11 +87,9 @@ mouse("mousemove", *SPOT)
 time.sleep(0.5)
 check("normal pointer at the start", arrow("1-before"))
 
-app = start("sharppaw", "on", stdout=open(log, "w"), stderr=subprocess.STDOUT)
+app = start("sharppaw", "login", stdout=open(log, "w"), stderr=subprocess.STDOUT)
 time.sleep(3)
-check("running", app.poll() is None, open(log).read()[:300] if app.poll() is not None else "")
-autostart = os.path.join(env["XDG_CONFIG_HOME"], "autostart", "sharppaw.desktop")
-check("on: it will start at login", os.path.exists(autostart))
+check("the first login switches it on", app.poll() is None, open(log).read()[:300] if app.poll() is not None else "")
 check("real pointer hidden", not arrow("2-on"))
 r, g, b = pixels(os.path.join(OUT, "2-on.png"), *SPOT, 0)[0]
 check("red dot on the pointer", r > 200 and g < 80 and b < 80, (r, g, b))
@@ -150,7 +148,8 @@ try:
 except subprocess.TimeoutExpired:
     pass
 check("off: it stops", app.poll() is not None)
-check("off: it will not start at login", not os.path.exists(autostart))
+run("sharppaw", "login")  # returns at once if it stays off, see the next check
+check("off: the next login leaves it off", not subprocess.run(["pgrep", "-f", "sharppaw/linux/overlay.js"]).returncode == 0)
 mouse("mousemove", *SPOT)
 time.sleep(0.7)
 check("off: real pointer is back", arrow("7-off"))

@@ -1,6 +1,6 @@
 // SharpPaw for X11 desktops without GNOME Shell: XFCE, Cinnamon, MATE, KDE on X11.
 // Two small see-through windows, one for the kitten and one for the laser dot.
-// Usage: gjs -m overlay.js [on|off|toggle]
+// Started and stopped by the sharppaw command: gjs -m overlay.js on|off
 
 import Cairo from 'cairo';
 import Gdk from 'gi://Gdk?version=3.0';
@@ -26,7 +26,6 @@ const BUTTONS = [
 ];
 const LOG = GLib.getenv('SHARPPAW_LOG'); // used by the tests
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
-const AUTOSTART = `${GLib.get_user_config_dir()}/autostart/sharppaw.desktop`;
 const clock = () => GLib.get_monotonic_time() / 1000; // ms
 
 /** A window that floats above everything and lets every click through. */
@@ -46,13 +45,6 @@ function floating(width, height, draw) {
   win.get_window().input_shape_combine_region(new Cairo.Region(), 0, 0); // no clickable area
   win.show_all();
   return win;
-}
-
-/** Like the GNOME extension: once switched on, it comes back at the next login. */
-function startAtLogin(on) {
-  if (!on) { GLib.unlink(AUTOSTART); return; }
-  GLib.mkdir_with_parents(GLib.path_get_dirname(AUTOSTART), 0o755);
-  GLib.file_set_contents(AUTOSTART, '[Desktop Entry]\nType=Application\nName=SharpPaw\nExec=sharppaw on\nIcon=sharppaw\n');
 }
 
 const seeThrough = () => {
@@ -113,17 +105,16 @@ function start(app) {
   });
 }
 
-const want = ARGV[0] ?? 'toggle';
+const want = ARGV[0] ?? 'on';
 const app = new Gtk.Application({ application_id: 'io.github.sharathspawar.SharpPaw' });
 const quit = new Gio.SimpleAction({ name: 'quit' });
-quit.connect('activate', () => { startAtLogin(false); app.quit(); });
+quit.connect('activate', () => app.quit());
 app.add_action(quit);
 
 let failed = false, started = false;
 function begin() {
   try {
     start(app);
-    startAtLogin(true);
   } catch (err) {
     fail(err.message);
   }
@@ -153,7 +144,7 @@ app.connect('activate', () => {
 
 app.register(null);
 if (app.is_remote) { // SharpPaw is already running
-  if (want !== 'on') app.activate_action('quit', null);
+  if (want === 'off') app.activate_action('quit', null);
   Gio.bus_get_sync(Gio.BusType.SESSION, null).flush_sync(null);
 } else if (want !== 'off') {
   app.run([]);
