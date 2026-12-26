@@ -119,8 +119,8 @@ def click(which):
     button(which[0]); time.sleep(0.1); button(which[1]); time.sleep(0.9)
 
 
-def start():
-    return subprocess.Popen([EXE], env={**os.environ, "SHARPPAW_LOG": LOG})
+def start(*args):
+    return subprocess.Popen([EXE, *args], env={**os.environ, "SHARPPAW_LOG": LOG})
 
 
 def wait_for(test, seconds=20):
@@ -194,6 +194,9 @@ picture("4-chase")
 start()  # starting it again switches it off
 check("off: it stops", wait_for(lambda: app.poll() is not None))
 check("off: the normal pointer is back", *normal_back("off"))
+
+login = start("--login")
+check("off: the next login leaves it off", wait_for(lambda: login.poll() is not None) and dots() == 0)
 
 app = start()
 wait_for(lambda: dots() == 3)

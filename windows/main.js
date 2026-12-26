@@ -2,7 +2,7 @@
 // kitten is drawn on see-through windows that let every click through.
 
 import { fork } from 'node:child_process';
-import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, Menu, nativeImage, powerMonitor, screen, Tray } from 'electron';
@@ -14,6 +14,8 @@ import { buttons, restore, showDot } from './pointer.js';
 const FRAME_MS = 16;
 const CALM = ['idle', 'sit', 'sleep'];
 const LOG = process.env.SHARPPAW_LOG; // used by the tests
+const AT_LOGIN = '--login'; // Windows starts us with this
+const STATE = join(app.getPath('userData'), 'state'); // what the user chose last: on or off
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 let windows = []; // { win, bounds }, one per screen
@@ -76,35 +78,41 @@ function run() {
   }, FRAME_MS);
 }
 
-/** Switches "Start with Windows" on once, after installing. Then it is up to the user. */
-function firstRun() {
-  const seen = join(app.getPath('userData'), 'first-run-done');
-  if (!app.isPackaged || existsSync(seen)) return;
-  app.setLoginItemSettings({ openAtLogin: true });
-  writeFileSync(seen, '');
+const startsWithWindows = () => app.getLoginItemSettings({ args: [AT_LOGIN] }).openAtLogin;
+const startWithWindows = (on) => app.setLoginItemSettings({ openAtLogin: on, args: [AT_LOGIN] });
+
+/** The user switches the kitten off. It stays off at the next login. */
+function switchOff() {
+  writeFileSync(STATE, 'off');
+  stop();
 }
 
 function addTray() {
   tray = new Tray(nativeImage.createFromPath(here('../assets/icon.png')).resize({ width: 32, height: 32 }));
   tray.setToolTip('SharpPaw');
-  const openAtLogin = app.getLoginItemSettings().openAtLogin;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Start with Windows', type: 'checkbox', checked: openAtLogin,
-      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) },
-    { label: 'Switch off', click: () => stop() },
+    { label: 'Start with Windows', type: 'checkbox', checked: startsWithWindows(),
+      click: (item) => startWithWindows(item.checked) },
+    { label: 'Switch off', click: switchOff },
   ]));
 }
 
-if (!app.requestSingleInstanceLock()) {
+const atLogin = process.argv.includes(AT_LOGIN);
+if (atLogin && existsSync(STATE) && readFileSync(STATE, 'utf8') === 'off') {
+  app.exit(); // the user switched it off, so leave it off
+} else if (!app.requestSingleInstanceLock({ atLogin })) {
   app.exit(); // already running: the first copy switches off, see below
 } else {
   process.on('uncaughtException', stop);
-  app.on('second-instance', () => stop()); // starting it again switches it off
+  app.on('second-instance', (_event, _args, _folder, other) => {
+    if (!other.atLogin) switchOff(); // starting it by hand again switches it off
+  });
   app.on('window-all-closed', () => {});   // windows are reopened when a screen is plugged in
   app.whenReady().then(() => {
     fork(here('restore.js'));
     openWindows();
-    firstRun();
+    if (app.isPackaged && !existsSync(STATE)) startWithWindows(true); // just installed
+    writeFileSync(STATE, 'on');
     addTray();
     showDot();
     run();
