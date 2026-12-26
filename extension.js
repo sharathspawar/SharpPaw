@@ -43,6 +43,9 @@ function keepOnTop(on) { // keeps the kitten above full-screen windows
   else Meta[on ? 'disable_unredirect_for_display' : 'enable_unredirect_for_display'](global.display);
 }
 function showPointer(tracker, on) {
+  // Without the seat calls GNOME sends no clicks to windows while the pointer is hidden.
+  const seat = Clutter.get_default_backend().get_default_seat();
+  if (on) seat.uninhibit_unfocus(); else seat.inhibit_unfocus();
   if (tracker.inhibit_cursor_visibility) tracker[on ? 'uninhibit_cursor_visibility' : 'inhibit_cursor_visibility']();
   else tracker.set_pointer_visible(on);
 }
@@ -157,7 +160,7 @@ export default class KittenCursor extends Extension {
       this._mods = mods;
 
       // Before GNOME 49 other code can switch the pointer back on.
-      if (!this._tracker.inhibit_cursor_visibility && this._tracker.get_pointer_visible()) showPointer(this._tracker, false);
+      if (!this._tracker.inhibit_cursor_visibility && this._tracker.get_pointer_visible()) this._tracker.set_pointer_visible(false);
 
       this._laser.set_position(Math.round(x) - LASER / 2, Math.round(y) - LASER / 2);
 

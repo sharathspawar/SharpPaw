@@ -1,5 +1,6 @@
 // Runs inside a throwaway GNOME session (see ../run.sh), never on a real desktop.
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -51,7 +52,7 @@ export default class Driver extends Extension {
         await wait(10);
       }
       await wait(60);
-      off = Math.max(off, Math.abs(app._laser.x + 10 - x), Math.abs(app._laser.y + 10 - y));
+      if (app._laser) off = Math.max(off, Math.abs(app._laser.x + 10 - x), Math.abs(app._laser.y + 10 - y));
     };
     const expect = (name, ...actions) => {
       this.check(name, actions.every((a) => seen.has(a)), `saw ${[...seen].join(',')}`);
@@ -84,10 +85,31 @@ export default class Driver extends Extension {
     for (let i = 0; i < 5; i++) await glide(700 + (i % 2) * 110, 480 - i * 12, 130);
     expect('zig-zag: hop', 'hop');
     await wait(4500); expect('rest: chase the ball', 'chase');
+
+    // Does a real window still get the mouse?
+    const file = `${GLib.getenv('SHARPPAW_RESULT')}.window`;
+    const win = Gio.Subprocess.new(['gjs', '-m', GLib.getenv('SHARPPAW_WINDOW'), file], Gio.SubprocessFlags.NONE);
+    await wait(3500);
+    const reached = async (name) => {
+      const read = () => JSON.parse(new TextDecoder().decode(GLib.file_get_contents(file)[1]));
+      const before = read();
+      await glide(500, 400, 300);
+      for (const b of [Clutter.BUTTON_PRIMARY, Clutter.BUTTON_MIDDLE, Clutter.BUTTON_SECONDARY]) {
+        mouse.notify_button(t(), b, PRESSED); await wait(80);
+        mouse.notify_button(t(), b, RELEASED); await wait(250);
+      }
+      mouse.notify_discrete_scroll(t(), Clutter.ScrollDirection.DOWN, Clutter.ScrollSource.WHEEL); await wait(300);
+      const now = read(), got = Object.keys(now).map((k) => now[k] - before[k]);
+      this.check(name, got[0] === 3 && got[1] > 0 && got[2] > 0, `clicks, moves, scrolls: ${got}`);
+      await glide(420, 400, 200);
+    };
+    await reached('kitten on: a window gets clicks, movement and scrolling');
     this.check('dot on the pointer', off <= 1, `${off} px off`);
 
     Main.extensionManager.disableExtension(UUID);
     await wait(500);
     this.check('real pointer back after switching off', tracker.get_pointer_visible());
+    await reached('kitten off: a window gets them too');
+    win.force_exit();
   }
 }
