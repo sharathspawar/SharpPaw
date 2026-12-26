@@ -1,0 +1,32 @@
+# Push a tag such as v0.1.0 to build and test everything again and prepare a
+# draft release with the packages. You publish the draft yourself on GitHub.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    uses: ./.github/workflows/linux.yml
+  windows:
+    uses: ./.github/workflows/windows.yml
+  draft:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag must match the version in package.json
+        run: test "$TAG" = "v$(node -p "require('./package.json').version")"
+      - uses: actions/download-artifact@v8
+        with: { name: linux, path: files }
+      - uses: actions/download-artifact@v8
+        with: { name: windows, path: files }
+      - run: cd files && sha256sum * > SHA256SUMS.txt
+      - run: gh release create "$TAG" files/* --draft --title "SharpPaw ${TAG#v}" --notes-file "docs/releases/$TAG.md"

@@ -5,6 +5,46 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8123 --bind 127.0.0.1",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build:windows": "electron-builder --win --publish never"
+  },
+  "description": "Laser dot mouse pointer chased by an animated kitten",
+  "author": "Sharath S Pawar",
+  "main": "windows/main.js",
+  "dependencies": {
+    "koffi": "3.5.1"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.sharathspawar.SharpPaw",
+    "productName": "SharpPaw",
+    "copyright": "Copyright (c) 2026 Sharath S Pawar",
+    "asar": false,
+    "electronLanguages": [
+      "en-US"
+    ],
+    "files": [
+      "src/**",
+      "windows/**",
+      "assets/**"
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "SharpPaw-Setup-${version}.exe",
+      "include": "windows/installer.nsh"
+    }
   }
 }
