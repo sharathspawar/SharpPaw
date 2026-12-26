@@ -8,8 +8,11 @@ repo=$(cd "$here/../.." && pwd)
 mode=${1:-folder}
 uuid=sharppaw@sharathspawar.github.io
 if [ -z "${INSIDE:-}" ]; then
-  if [ "$mode" = package ]; then # GNOME needs these, and a container does not have them yet
+  if [ "$mode" = package ]; then
+    [ -f /.dockerenv ] || { echo "The package test is only for a throwaway container."; exit 2; }
+    # GNOME needs these, and a container does not have them yet
     mkdir -p -m 1777 /tmp/.X11-unix; mkdir -p /run/dbus
+    rm -rf /run/systemd/seats # without it GNOME does not look for a login service
     [ -S /run/dbus/system_bus_socket ] || dbus-daemon --system --fork
   fi
   tmp=$(mktemp -d); chmod 700 "$tmp"; mkdir -m 700 "$tmp/run"
@@ -30,11 +33,12 @@ fi
 shell_on() {
   gnome-shell --headless --wayland --virtual-monitor 1280x800 >"$TMP/shell.log" 2>&1 & pid=$!
   for _ in $(seq 40); do
-    gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --timeout 5 --method org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1 && break
+    gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --timeout 5 \
+      --method org.freedesktop.DBus.Properties.Get org.gnome.Shell ShellVersion >/dev/null 2>&1 && break
     kill -0 $pid 2>/dev/null || { echo "FAIL GNOME did not start"; tail -40 "$TMP/shell.log"; exit 1; }
     sleep 0.5
   done
-  echo "GNOME is up"
+  kill -0 $pid && echo "GNOME is up"
   sleep 3
 }
 shell_off() {
