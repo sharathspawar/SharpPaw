@@ -105,11 +105,14 @@ if (atLogin && existsSync(STATE) && readFileSync(STATE, 'utf8') === 'off') {
 } else {
   process.on('uncaughtException', stop);
   app.on('second-instance', (_event, _args, _folder, other) => {
-    if (!other.atLogin) switchOff(); // starting it by hand again switches it off
+    // Starting it by hand again switches it off. Not at once: if we are gone before
+    // the second copy has its answer, it thinks it is alone and stays.
+    if (!other.atLogin) setTimeout(switchOff, 500);
   });
   app.on('window-all-closed', () => {});   // windows are reopened when a screen is plugged in
   app.whenReady().then(() => {
-    fork(here('restore.js'));
+    // detached: otherwise Windows ends this helper together with a crashed app.
+    fork(here('restore.js'), [], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
     openWindows();
     if (app.isPackaged && !existsSync(STATE)) startWithWindows(true); // just installed
     writeFileSync(STATE, 'on');
