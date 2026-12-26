@@ -8,8 +8,10 @@ repo=$(cd "$here/../.." && pwd)
 mode=${1:-folder}
 uuid=sharppaw@sharathspawar.github.io
 if [ -z "${INSIDE:-}" ]; then
-  # A container has no system bus yet, and GNOME needs one.
-  if [ "$mode" = package ] && [ ! -S /run/dbus/system_bus_socket ]; then mkdir -p /run/dbus; dbus-daemon --system --fork; fi
+  if [ "$mode" = package ]; then # GNOME needs these, and a container does not have them yet
+    mkdir -p -m 1777 /tmp/.X11-unix; mkdir -p /run/dbus
+    [ -S /run/dbus/system_bus_socket ] || dbus-daemon --system --fork
+  fi
   tmp=$(mktemp -d); chmod 700 "$tmp"; mkdir -m 700 "$tmp/run"
   env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u XDG_SESSION_ID \
     INSIDE=1 TMP="$tmp" HOME="$tmp" XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" \
