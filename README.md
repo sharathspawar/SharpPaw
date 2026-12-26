@@ -94,7 +94,7 @@ GitHub runs all of them on every pull request, GNOME 46 to 50 included.
 
 ## Buy me a chai
 
-SharpPaw is free, and everything in it stays free. If the kitten makes you smile and you want to say thanks, you can send a chai by UPI. Only if you want to.
+The cat is free and open source, and stays that way. If it makes you smile and you want to say thanks, you can send a chai by UPI. Only if you want to.
 
 <img src="docs/upi.png" width="180" alt="QR code for the UPI ID sharathspawar@oksbi">
 
