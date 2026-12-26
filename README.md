@@ -14,7 +14,7 @@ The dot marks the exact click point, so small text stays easy to point at. The k
 | Click | Reaches a paw to the laser (middle click: both paws) |
 | Hold and move, then let go | Carries a ball of yarn, then drops it |
 | Hold still | Cuddles the yarn |
-| Rest | Chases a ball, sits after 10 s, sleeps after 25 s |
+| Rest | Chases a ball, sits after 6 s, sleeps (zzz) after 8 s |
 | Small shake / hard shake | Purrs / gets dizzy |
 
 ## Install

@@ -230,12 +230,15 @@ function drawEffects(ctx, head, o, t, palette) {
     }
   }
   if (o.zzz > 0.05) {
-    ctx.fillStyle = palette.pupil;
     for (let i = 0; i < 3; i++) {
       const k = (t * 0.35 + i / 3) % 1;
       ctx.globalAlpha = o.zzz * Math.sin(k * Math.PI) * 0.75;
-      ctx.font = `700 ${4 + k * 4}px system-ui, sans-serif`;
-      ctx.fillText('z', head.x + 6 + k * 8, top + 5 - k * 13);
+      ctx.font = `700 ${6 + k * 6}px system-ui, sans-serif`;
+      const zx = head.x + 6 + k * 11, zy = top + 5 - k * 17;
+      ctx.fillStyle = '#ffffff'; // white edge, so it shows on dark windows too
+      for (const [ex, ey] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.fillText('z', zx + ex, zy + ey);
+      ctx.fillStyle = palette.pupil;
+      ctx.fillText('z', zx, zy);
     }
   }
   if (o.stars > 0.05) {

@@ -7,8 +7,8 @@ const RUN_DISTANCE = 160;     // starts running when this far behind...
 const KEEP_RUNNING = 80;      // ...and runs until it is this close
 const CUDDLE_AFTER = 500;     // ms of holding the button still
 const CHASE_AFTER = 2500;     // ms of rest: chase the ball
-const SIT_AFTER = 10000;      // ms of rest: tired, sit down
-const SLEEP_AFTER = 25000;    // ms of rest: fall asleep
+const SIT_AFTER = 6000;       // ms of rest: tired, sit down
+const SLEEP_AFTER = 8000;     // ms of rest: fall asleep
 
 const MIN_SWING = 12;         // px: a smaller back-and-forth is just hand tremble
 const WIDE_SWING = 70;        // px: wide enough to be a zig-zag, not a small shake
