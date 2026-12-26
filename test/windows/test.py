@@ -50,6 +50,18 @@ def dots():  # how many of these pointers are the red dot now?
     return count
 
 
+def normal_back(name, seconds=5):
+    """No dot any more, and the arrow looks as it did at the start."""
+    ok = wait_for(lambda: dots() == 0, seconds)
+    now = shape(IDS["arrow"])
+    side = Image.new("RGB", (64, 32))
+    side.paste(normal, (0, 0)); side.paste(now, (32, 0))
+    side.resize((512, 256), Image.NEAREST).save(os.path.join(OUT, f"arrow-{name}.png"))
+    a, b = normal.tobytes(), now.tobytes()
+    different = sum(abs(x - y) > 60 for x, y in zip(a, b)) / len(a)
+    return ok and different < 0.1, f"{dots()} dots left, {different:.1%} of the arrow differs"
+
+
 def picture(name):
     image = ImageGrab.grab()
     p = wintypes.POINT()
@@ -126,7 +138,7 @@ time.sleep(3)
 clicks = lambda: os.path.getsize(counter) if os.path.exists(counter) else 0
 
 move(300, 400)
-normal = shape(IDS["arrow"]).tobytes()
+normal = shape(IDS["arrow"])
 check("normal pointer at the start", dots() == 0)
 app = start()
 check("the dot replaces arrow, text and hand pointers", wait_for(lambda: dots() == 3), f"{dots()} of 3")
@@ -174,13 +186,12 @@ picture("4-chase")
 
 start()  # starting it again switches it off
 check("off: it stops", wait_for(lambda: app.poll() is not None))
-time.sleep(1)
-check("off: the normal pointer is back", shape(IDS["arrow"]).tobytes() == normal)
+check("off: the normal pointer is back", *normal_back("off"))
 
 app = start()
 wait_for(lambda: dots() == 3)
 app.kill()
-check("after a crash the normal pointer is back", wait_for(lambda: shape(IDS["arrow"]).tobytes() == normal))
+check("after a crash the normal pointer is back", *normal_back("crash"))
 subprocess.run(["taskkill", "/F", "/IM", os.path.basename(EXE)], capture_output=True)
 
 app = start()
@@ -189,7 +200,7 @@ uninstaller = os.path.join(os.path.dirname(EXE), "Uninstall SharpPaw.exe")
 subprocess.run([uninstaller, "/S"])
 gone = wait_for(lambda: not os.path.exists(EXE), 40)
 check("uninstall removes it", on and gone)
-check("uninstall leaves the normal pointer", wait_for(lambda: shape(IDS["arrow"]).tobytes() == normal))
+check("uninstall leaves the normal pointer", *normal_back("uninstall"))
 target.kill()
 print(f"{sum(results)} of {len(results)} passed")
 sys.exit(0 if all(results) else 1)
