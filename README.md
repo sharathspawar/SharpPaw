@@ -1,6 +1,6 @@
 # SharpPaw
 
-Turns the Ubuntu mouse pointer into a red laser dot, chased by an animated kitten.
+Turns your mouse pointer into a red laser dot, chased by an animated kitten. For Ubuntu, other Linux desktops and Windows.
 
 ![The kitten follows the laser dot, catches it, purrs, paws at it and cuddles a ball of yarn](docs/demo.gif)
 
@@ -17,6 +17,10 @@ The dot marks the exact click point, so small text stays easy to point at. The k
 | Rest | Chases a ball, sits after 6 s, sleeps (zzz) after 8 s |
 | Small shake / hard shake | Purrs / gets dizzy |
 
+## Install on Windows
+
+Get `SharpPaw-Setup-*.exe` from the [releases page](https://github.com/sharathspawar/SharpPaw/releases) and run it. Windows may warn about an unknown publisher, because the app is not signed: choose **More info**, then **Run anyway**. The kitten's icon near the clock switches it off.
+
 ## Install on Linux
 
 | Desktop | Works? |
@@ -25,12 +29,26 @@ The dot marks the exact click point, so small text stays easy to point at. The k
 | XFCE, Cinnamon, MATE, KDE Plasma on X11 | Yes, with window effects (compositing) on |
 | Other desktops on Wayland | No, Wayland does not let an app follow the pointer there |
 
-Get the `.deb` or `.rpm` from the [releases page](https://github.com/sharathspawar/SharpPaw/releases), then:
+### Ubuntu, Debian, Mint
 
 ```bash
-sudo apt install ./sharppaw_*_all.deb        # Ubuntu, Debian, Mint
-sudo dnf install ./sharppaw-*.noarch.rpm     # Fedora
+sudo wget -qO /etc/apt/keyrings/sharppaw.gpg https://sharathspawar.github.io/SharpPaw/sharppaw.gpg
+echo "deb [signed-by=/etc/apt/keyrings/sharppaw.gpg] https://sharathspawar.github.io/SharpPaw/apt ./" | sudo tee /etc/apt/sources.list.d/sharppaw.list
+sudo apt update
+sudo apt install sharppaw
 ```
+
+The first two lines are needed only once. New versions then arrive with your normal updates.
+
+### Fedora
+
+Get the `.rpm` from the [releases page](https://github.com/sharathspawar/SharpPaw/releases), then:
+
+```bash
+sudo dnf install ./sharppaw-*.noarch.rpm
+```
+
+### After installing
 
 Log out and back in once, and the kitten is there. It comes back at every login until you switch it off.
 
