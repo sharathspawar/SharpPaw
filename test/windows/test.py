@@ -3,7 +3,7 @@
 It moves the real mouse. Usage: python test.py SharpPaw.exe PICTURE_FOLDER
 Needs Pillow.
 """
-import ctypes, json, os, subprocess, sys, time
+import ctypes, json, os, subprocess, sys, time, winreg
 from ctypes import wintypes
 from PIL import Image, ImageGrab
 
@@ -24,6 +24,12 @@ results = []
 def check(name, ok, info=""):
     results.append(bool(ok))
     print("PASS" if ok else "FAIL", name, info, flush=True)
+
+
+def starts_with_windows():
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
+        count = winreg.QueryInfoKey(key)[1]
+        return any("SharpPaw.exe" in str(winreg.EnumValue(key, i)[1]) for i in range(count))
 
 
 def shape(cursor_id):
@@ -144,6 +150,7 @@ app = start()
 check("the dot replaces arrow, text and hand pointers", wait_for(lambda: dots() == 3), f"{dots()} of 3")
 check("running", wait_for(lambda: os.path.exists(LOG)) and app.poll() is None)
 time.sleep(3)
+check("it will start with Windows", starts_with_windows())
 image, x, y = picture("1-on")
 check("the kitten is on the screen", kitten(image, x, y) > 150, f"{kitten(image, x, y)} pixels")
 
@@ -200,6 +207,7 @@ uninstaller = os.path.join(os.path.dirname(EXE), "Uninstall SharpPaw.exe")
 subprocess.run([uninstaller, "/S"])
 gone = wait_for(lambda: not os.path.exists(EXE), 40)
 check("uninstall removes it", on and gone)
+check("uninstall: it no longer starts with Windows", not starts_with_windows())
 check("uninstall leaves the normal pointer", *normal_back("uninstall"))
 target.kill()
 print(f"{sum(results)} of {len(results)} passed")

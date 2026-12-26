@@ -2,7 +2,8 @@
 // kitten is drawn on see-through windows that let every click through.
 
 import { fork } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, Menu, nativeImage, powerMonitor, screen, Tray } from 'electron';
 
@@ -75,6 +76,14 @@ function run() {
   }, FRAME_MS);
 }
 
+/** Switches "Start with Windows" on once, after installing. Then it is up to the user. */
+function firstRun() {
+  const seen = join(app.getPath('userData'), 'first-run-done');
+  if (!app.isPackaged || existsSync(seen)) return;
+  app.setLoginItemSettings({ openAtLogin: true });
+  writeFileSync(seen, '');
+}
+
 function addTray() {
   tray = new Tray(nativeImage.createFromPath(here('../assets/icon.png')).resize({ width: 32, height: 32 }));
   tray.setToolTip('SharpPaw');
@@ -95,6 +104,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     fork(here('restore.js'));
     openWindows();
+    firstRun();
     addTray();
     showDot();
     run();
