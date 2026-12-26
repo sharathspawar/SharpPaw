@@ -59,4 +59,4 @@ Run the tests with `npm test` (needs Node.js).
 
 ## License
 
-[MIT](LICENSE)
+Not open source. All rights reserved: you can read the code here, but please ask before you use, copy or change it. See [LICENSE](LICENSE).
