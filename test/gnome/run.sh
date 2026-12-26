@@ -8,11 +8,13 @@ repo=$(cd "$here/../.." && pwd)
 mode=${1:-folder}
 uuid=sharppaw@sharathspawar.github.io
 if [ -z "${INSIDE:-}" ]; then
+  # A container has no system bus yet, and GNOME needs one.
+  if [ "$mode" = package ] && [ ! -S /run/dbus/system_bus_socket ]; then mkdir -p /run/dbus; dbus-daemon --system --fork; fi
   tmp=$(mktemp -d); chmod 700 "$tmp"; mkdir -m 700 "$tmp/run"
   env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u XDG_SESSION_ID \
     INSIDE=1 TMP="$tmp" HOME="$tmp" XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" \
     XDG_DATA_HOME="$tmp/data" SHARPPAW_RESULT="$tmp/result" XDG_SESSION_TYPE=wayland \
-    dbus-run-session -- "$here/run.sh" "$mode" 2>/dev/null
+    timeout -k 5 150 dbus-run-session -- "$here/run.sh" "$mode" 2>/dev/null
   code=$?; rm -rf "$tmp"; exit $code
 fi
 
@@ -25,13 +27,18 @@ else
 fi
 shell_on() {
   gnome-shell --headless --wayland --virtual-monitor 1280x800 >"$TMP/shell.log" 2>&1 & pid=$!
-  for _ in $(seq 60); do
-    gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1 && break
+  for _ in $(seq 40); do
+    gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --timeout 5 --method org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1 && break
+    kill -0 $pid 2>/dev/null || { echo "FAIL GNOME did not start"; tail -40 "$TMP/shell.log"; exit 1; }
     sleep 0.5
   done
+  echo "GNOME is up"
   sleep 3
 }
-shell_off() { kill $pid; wait $pid 2>/dev/null; }
+shell_off() {
+  kill $pid; for _ in $(seq 20); do kill -0 $pid 2>/dev/null || return 0; sleep 0.25; done
+  kill -9 $pid
+}
 gnome-shell --version
 
 if [ "$mode" = package ]; then # like a new user: GNOME was already running during the install

@@ -46,8 +46,11 @@ def pixels(path, x, y, r=9):
     return [tuple(raw[i:i + 3]) for i in range(0, len(raw), 3)]
 
 
-def dark(path, x, y):  # the test pointer is black
-    return sum(max(p) < 60 for p in pixels(path, x, y))
+SPOT = 900, 560  # inside a white window, so the black arrow stands out
+
+
+def arrow(name):  # is the normal pointer drawn at SPOT?
+    return sum(max(p) < 40 for p in pixels(picture(name), SPOT[0] + 4, SPOT[1] + 8)) > 15
 
 
 def seen_during(action):
@@ -75,21 +78,19 @@ xvfb = start("Xvfb", ":77", "-screen", "0", "1280x800x24", "-fbdir", fb)
 time.sleep(1.5)
 start("xfwm4", "--compositor=on", stderr=subprocess.DEVNULL)
 time.sleep(2)
-run("xsetroot", "-solid", "#d3e0d6", "-cursor_name", "left_ptr")
 target = start("xev", "-geometry", "900x500+150+150", "-event", "button", stdout=open(os.path.join(OUT, "clicks.log"), "w"))
 time.sleep(1)
 run("xsetroot", "-cursor_name", "left_ptr")
 
-mouse("mousemove", 60, 60)
+mouse("mousemove", *SPOT)
 time.sleep(0.5)
-check("normal pointer at the start", dark(picture("1-before"), 64, 68) > 15)
+check("normal pointer at the start", arrow("1-before"))
 
 app = start("sharppaw", "on", stdout=open(log, "w"), stderr=subprocess.STDOUT)
 time.sleep(3)
 check("running", app.poll() is None, open(log).read()[:300] if app.poll() is not None else "")
-shot = picture("2-on")
-check("real pointer hidden", dark(shot, 64, 68) < 5, f"{dark(shot, 64, 68)} dark pixels")
-r, g, b = pixels(shot, 60, 60, 0)[0]
+check("real pointer hidden", not arrow("2-on"))
+r, g, b = pixels(os.path.join(OUT, "2-on.png"), *SPOT, 0)[0]
 check("red dot on the pointer", r > 200 and g < 80 and b < 80, (r, g, b))
 
 mouse("mousemove", 300, 400)
@@ -146,16 +147,16 @@ try:
 except subprocess.TimeoutExpired:
     pass
 check("off: it stops", app.poll() is not None)
-mouse("mousemove", 60, 60)
+mouse("mousemove", *SPOT)
 time.sleep(0.7)
-check("off: real pointer is back", dark(picture("7-off"), 64, 68) > 15)
+check("off: real pointer is back", arrow("7-off"))
 
 app = start("sharppaw", stdout=open(log, "w"), stderr=subprocess.STDOUT, start_new_session=True)
 time.sleep(2.5)
-hidden = dark(picture("8-on-again"), 64, 68) < 5
+hidden = not arrow("8-on-again")
 subprocess.run(["pkill", "-9", "-f", "sharppaw/linux/overlay.js"])
 time.sleep(1)
-check("after a crash the real pointer is back", hidden and dark(picture("9-crash"), 64, 68) > 15)
+check("after a crash the real pointer is back", hidden and arrow("9-crash"))
 
 for p in (target, xvfb):
     p.send_signal(signal.SIGTERM)
