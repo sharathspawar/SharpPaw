@@ -1,0 +1,32 @@
+name: Windows
+on:
+  pull_request:
+  workflow_call: # used by the release job
+permissions:
+  contents: read
+
+jobs:
+  exe:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:windows
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/*.exe }
+      - name: Install it like a user, then test
+        shell: pwsh
+        run: |
+          $setup = (Get-Item dist/SharpPaw-Setup-*.exe).FullName
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\sharppaw\SharpPaw.exe"
+          if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter *.exe | Select-Object FullName; exit 1 }
+          pip install --quiet pillow
+          python test/windows/test.py $exe shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-pictures, path: shots/ }
