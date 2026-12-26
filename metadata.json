@@ -1,7 +1,7 @@
 {
-  "uuid": "kitten-cursor@local",
+  "uuid": "sharppaw@sharathspawar.github.io",
   "name": "SharpPaw",
   "description": "Replaces the mouse pointer with an animated kitten.",
-  "shell-version": ["50"],
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
   "url": ""
 }

@@ -17,28 +17,39 @@ The dot marks the exact click point, so small text stays easy to point at. The k
 | Rest | Chases a ball, sits after 6 s, sleeps (zzz) after 8 s |
 | Small shake / hard shake | Purrs / gets dizzy |
 
-## Install
+## Install on Linux
 
-Needs GNOME Shell 50. Tested only on Ubuntu with Wayland.
+| Desktop | Works? |
+|---|---|
+| GNOME 45 to 50 (Ubuntu, Fedora) | Yes |
+| XFCE, Cinnamon, MATE, KDE Plasma on X11 | Yes, with window effects (compositing) on |
+| Other desktops on Wayland | No, Wayland does not let an app follow the pointer there |
+
+Get the `.deb` or `.rpm` from the [releases page](https://github.com/sharathspawar/SharpPaw/releases), then:
+
+```bash
+sudo apt install ./sharppaw_*_all.deb        # Ubuntu, Debian, Mint
+sudo dnf install ./sharppaw-*.noarch.rpm     # Fedora
+```
+
+Log out and back in once, and the kitten is there. It comes back at every login until you switch it off.
+
+`sharppaw off` brings the normal pointer back, and it stays that way. `sharppaw on` starts the kitten again. SharpPaw in the app menu switches between the two.
+
+To build the packages yourself: `sudo apt install rpm`, then `linux/build.sh`. The files land in `dist/`.
+
+## Work on it (GNOME)
+
+Run it straight from this folder:
 
 ```bash
 git clone https://github.com/sharathspawar/SharpPaw.git
 cd SharpPaw
 mkdir -p ~/.local/share/gnome-shell/extensions
-ln -s "$PWD" ~/.local/share/gnome-shell/extensions/kitten-cursor@local
+ln -s "$PWD" ~/.local/share/gnome-shell/extensions/sharppaw@sharathspawar.github.io
 ```
 
-Log out and back in, then switch it on:
-
-```bash
-gnome-extensions enable kitten-cursor@local
-```
-
-To get the normal pointer back:
-
-```bash
-gnome-extensions disable kitten-cursor@local
-```
+Log out and back in, then run `gnome-extensions enable sharppaw@sharathspawar.github.io`.
 
 ## Try it in a browser
 
@@ -49,7 +60,13 @@ gnome-extensions disable kitten-cursor@local
 - `src/brain.js` decides what the kitten does. The limits are at the top. Saving the file updates the desktop kitten straight away.
 - `src/kitten.js` holds its size and speed, `src/actions.js` its movements and `src/cat.js` its looks. These need a logout.
 
-Run the tests with `npm test` (needs Node.js).
+## Tests
+
+- `npm test`: what the kitten decides to do (needs Node.js).
+- `test/gnome/run.sh`: the GNOME extension, in an invisible session with a simulated mouse.
+- `test/x11/test.py`: the installed package on a virtual X11 screen.
+
+GitHub runs all of them on every pull request, GNOME 46 to 50 included.
 
 ## Known limits
 

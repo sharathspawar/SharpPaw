@@ -1,0 +1,55 @@
+name: Linux
+on:
+  pull_request:
+  workflow_call: # used by the release job
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm test
+      - run: sudo apt-get update -q && sudo apt-get install -yq rpm
+      - run: linux/build.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: dist/ }
+
+  x11:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: linux, path: dist }
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ./dist/*.deb xvfb xfwm4 xdotool x11-utils x11-xserver-utils imagemagick dbus-x11 adwaita-icon-theme
+      - run: dbus-run-session -- python3 test/x11/test.py shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: x11-pictures, path: shots/ }
+
+  gnome:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:24.04', 'debian:13', 'fedora:41', 'fedora:43', 'ubuntu:26.04']
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: linux, path: dist }
+      - name: Install
+        run: |
+          if command -v apt-get; then
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -q
+            apt-get install -yq --no-install-recommends ./dist/*.deb gnome-shell dbus-daemon dbus-user-session dconf-gsettings-backend libgl1-mesa-dri libegl-mesa0 procps
+          else
+            dnf install -yq ./dist/*.rpm gnome-shell dbus-daemon dconf mesa-dri-drivers mesa-libEGL procps-ng
+          fi
+      - run: test/gnome/run.sh package
