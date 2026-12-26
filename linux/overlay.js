@@ -26,6 +26,7 @@ const BUTTONS = [
 ];
 const LOG = GLib.getenv('SHARPPAW_LOG'); // used by the tests
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
+const AUTOSTART = `${GLib.get_user_config_dir()}/autostart/sharppaw.desktop`;
 const clock = () => GLib.get_monotonic_time() / 1000; // ms
 
 /** A window that floats above everything and lets every click through. */
@@ -47,11 +48,20 @@ function floating(width, height, draw) {
   return win;
 }
 
+/** Like the GNOME extension: once switched on, it comes back at the next login. */
+function startAtLogin(on) {
+  if (!on) { GLib.unlink(AUTOSTART); return; }
+  GLib.mkdir_with_parents(GLib.path_get_dirname(AUTOSTART), 0o755);
+  GLib.file_set_contents(AUTOSTART, '[Desktop Entry]\nType=Application\nName=SharpPaw\nExec=sharppaw on\nIcon=sharppaw\n');
+}
+
+const seeThrough = () => {
+  const screen = Gdk.Screen.get_default();
+  return screen.get_rgba_visual() !== null && screen.is_composited();
+};
+
 function start(app) {
   const screen = Gdk.Screen.get_default();
-  if (!screen.get_rgba_visual() || !screen.is_composited()) {
-    throw new Error('Your desktop has window effects (compositing) switched off. Switch them on and try again.');
-  }
   const root = screen.get_root_window();
   const device = Gdk.Display.get_default().get_default_seat().get_pointer();
   const readMouse = () => root.get_device_position(device).slice(-3); // x, y, buttons
@@ -106,21 +116,39 @@ function start(app) {
 const want = ARGV[0] ?? 'toggle';
 const app = new Gtk.Application({ application_id: 'io.github.sharathspawar.SharpPaw' });
 const quit = new Gio.SimpleAction({ name: 'quit' });
-quit.connect('activate', () => app.quit());
+quit.connect('activate', () => { startAtLogin(false); app.quit(); });
 app.add_action(quit);
 
 let failed = false, started = false;
+function begin() {
+  try {
+    start(app);
+    startAtLogin(true);
+  } catch (err) {
+    fail(err.message);
+  }
+}
+function fail(text) {
+  printerr(`SharpPaw: ${text}`);
+  const note = new Gio.Notification();
+  note.set_title('SharpPaw');
+  note.set_body(text);
+  app.send_notification(null, note);
+  failed = true;
+  app.quit();
+}
 app.connect('activate', () => {
   if (started) return;
   started = true;
-  try {
-    start(app);
-    app.hold();
-  } catch (err) {
-    printerr(`SharpPaw: ${err.message}`);
-    failed = true;
-    app.quit();
-  }
+  app.hold();
+  // At login the desktop may still be starting its window effects.
+  let tries = 40;
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+    if (seeThrough()) begin();
+    else if (--tries) return GLib.SOURCE_CONTINUE;
+    else fail('Your desktop has window effects (compositing) switched off. Switch them on and try again.');
+    return GLib.SOURCE_REMOVE;
+  });
 });
 
 app.register(null);

@@ -33,7 +33,7 @@ sudo dnf install ./sharppaw-*.noarch.rpm     # Fedora
 sharppaw on
 ```
 
-On GNOME, log out and back in once after the first `sharppaw on`. `sharppaw off` brings the normal pointer back. SharpPaw in the app menu does the same as typing `sharppaw`: it switches between on and off.
+On GNOME, log out and back in once after the first `sharppaw on`. `sharppaw off` brings the normal pointer back. While it is on, it also starts by itself at login. SharpPaw in the app menu does the same as typing `sharppaw`: it switches between on and off.
 
 To build the packages yourself: `sudo apt install rpm`, then `linux/build.sh`. The files land in `dist/`.
 
