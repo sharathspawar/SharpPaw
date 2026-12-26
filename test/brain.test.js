@@ -19,9 +19,9 @@ check('keeps holding the laser', { distance: 2, current: playing('catch', true) 
 check('laser escapes: let go and run after it', { distance: 300, current: playing('catch', true) }, 'run');
 check('after the catch: idle', { idleMs: 900, current: playing('catch', true, true) }, 'idle');
 check('still for 5 s: chase the ball', { idleMs: 5000 }, 'chase');
-check('still for 15 s: sit', { idleMs: 15000, current: playing('chase') }, 'sit');
+check('still for 7 s: sit', { idleMs: 7000, current: playing('chase') }, 'sit');
 check('moving stops the chase', { distance: 60, current: playing('chase') }, 'walk');
-check('still for 30 s: sleep', { idleMs: 30000, current: playing('sit') }, 'sleep');
+check('still for 10 s: sleep', { idleMs: 10000, current: playing('sit') }, 'sleep');
 check('moving wakes a sleeping kitten', { distance: 60, current: playing('sleep') }, 'walk');
 check('left click', { pressed: 'left' }, 'pawLeft');
 check('right click', { pressed: 'right' }, 'pawRight');
