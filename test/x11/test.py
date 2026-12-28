@@ -4,7 +4,7 @@
 Needs: xvfb xfwm4 xdotool x11-utils x11-xserver-utils imagemagick, and the package.
 Pictures of what was on screen, pointer included, go to the folder given.
 """
-import json, os, signal, subprocess, sys, tempfile, time
+import json, os, shutil, signal, subprocess, sys, tempfile, time
 
 OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
@@ -160,6 +160,31 @@ hidden = not arrow("8-on-again")
 subprocess.run(["pkill", "-9", "-f", "sharppaw/linux/overlay.js"])
 time.sleep(1)
 check("after a crash the real pointer is back", hidden and arrow("9-crash"))
+
+# An error while it runs: a copy of the app that fails as soon as the kitten has to follow.
+broken = os.path.join(tempfile.mkdtemp(), "sharppaw")
+shutil.copytree("/usr/share/sharppaw", broken)
+brain = os.path.join(broken, "src", "brain.js")
+code, line = open(brain).read(), "  const busy = "
+assert code.count(line) == 1
+with open(brain, "w") as f:
+    f.write(code.replace(line, "  if (distance > 100) throw new Error('made by the test');\n" + line))
+env["GDK_BACKEND"] = "x11"
+app = start("gjs", "-m", os.path.join(broken, "linux", "overlay.js"), "on", stdout=open(log, "w"), stderr=subprocess.STDOUT)
+time.sleep(2.5)
+hidden = not arrow("10-before-error")
+mouse("mousemove", 300, 300)
+time.sleep(0.5)
+mouse("mousemove", *SPOT)
+try:
+    app.wait(5)
+except subprocess.TimeoutExpired:
+    pass
+time.sleep(0.5)
+check("after an error it stops and the real pointer is back", hidden and app.poll() == 1 and arrow("11-error"),
+      f"hidden before: {hidden}, exit code: {app.poll()}")
+if app.poll() is None:
+    app.kill()
 
 for p in (target, xvfb):
     p.send_signal(signal.SIGTERM)
