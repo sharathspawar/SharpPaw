@@ -76,7 +76,7 @@ function start(app) {
   app.hider = Gio.Subprocess.new(['python3', `${HERE}/hide-pointer.py`], Gio.SubprocessFlags.STDIN_PIPE);
 
   let last = clock(), ticks = 0;
-  GLib.timeout_add(GLib.PRIORITY_DEFAULT, FRAME_MS, () => {
+  const frame = () => {
     const now = clock();
     let buttons;
     [x, y, buttons] = readMouse();
@@ -96,12 +96,20 @@ function start(app) {
       body.get_window().restack(dot.get_window(), false);
     }
     // Save power: a quarter of the frames is enough for a resting kitten.
-    if (input.idleMs > 1000 && CALM.includes(player.name) && ticks % 4) return GLib.SOURCE_CONTINUE;
+    if (input.idleMs > 1000 && CALM.includes(player.name) && ticks % 4) return;
     kitten.update(Math.min(0.1, (now - last) / 1000), root.get_width());
     last = now;
     place();
     body.queue_draw();
-    return GLib.SOURCE_CONTINUE;
+  };
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, FRAME_MS, () => {
+    try {
+      frame();
+      return GLib.SOURCE_CONTINUE;
+    } catch (err) { // never leave the desktop without a pointer: it returns when we quit
+      fail(err.message);
+      return GLib.SOURCE_REMOVE;
+    }
   });
 }
 

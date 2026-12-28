@@ -23,7 +23,8 @@ export class Player {
   }
 
   play(name) {
-    if (!Object.hasOwn(ACTIONS, name)) throw new Error(`Unknown action: ${JSON.stringify(name)}`);
+    // Not Object.hasOwn: Ubuntu 22.04's JavaScript engine does not have it.
+    if (!Object.prototype.hasOwnProperty.call(ACTIONS, name)) throw new Error(`Unknown action: ${JSON.stringify(name)}`);
     if (name === this.name && !this.current.done) return;
     this.from = { ...this.pose, spin: wrap(this.pose.spin) };
     this.name = name;
