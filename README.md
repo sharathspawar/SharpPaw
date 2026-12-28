@@ -75,7 +75,7 @@ Log out and back in, then run `gnome-extensions enable sharppaw@sharathspawar.gi
 
 ## Change how it behaves
 
-- `src/brain.js` decides what the kitten does. The limits are at the top. Saving the file updates the desktop kitten straight away.
+- `src/brain.js` decides what the kitten does. The limits are at the top. If you run it from this folder, saving the file updates the desktop kitten straight away.
 - `src/kitten.js` holds its size and speed, `src/actions.js` its movements and `src/cat.js` its looks. These need a logout.
 
 ## Tests

@@ -18,6 +18,11 @@
     "electron": "45.8.2",
     "electron-builder": "26.18.0"
   },
+  "overrides": {
+    "tar": "8.1.10",
+    "minimatch@>=7 <=11.0.7": "11.0.19",
+    "semver@>=7 <=7.8.5": "7.8.6"
+  },
   "build": {
     "appId": "io.github.sharathspawar.SharpPaw",
     "productName": "SharpPaw",

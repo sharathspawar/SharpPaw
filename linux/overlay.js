@@ -24,7 +24,7 @@ const BUTTONS = [
   ['middle', Gdk.ModifierType.BUTTON2_MASK],
   ['right', Gdk.ModifierType.BUTTON3_MASK],
 ];
-const LOG = GLib.getenv('SHARPPAW_LOG'); // used by the tests
+const LOG = GLib.getenv('SHARPPAW_LOG'); // used by the tests: only what the kitten does, never where the mouse is
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const clock = () => GLib.get_monotonic_time() / 1000; // ms
 
@@ -88,7 +88,7 @@ function start(app) {
     const { trail, ...input } = kitten.read(now);
     kitten.play(chooseAction({ ...input, shake: measureShake(trail) }));
     ticks++;
-    if (LOG) print(JSON.stringify({ action: player.name, x, y, distance: Math.round(kitten.distance) }));
+    if (LOG) print(JSON.stringify({ action: player.name }));
 
     // Menus and new windows open above us, so climb back on top now and then.
     if (ticks % 6 === 0) {
