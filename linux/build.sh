@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds dist/sharppaw_VERSION_all.deb and dist/sharppaw-VERSION-1.noarch.rpm.
-# Needs dpkg-deb and rpmbuild (Ubuntu: sudo apt install rpm).
+# Needs dpkg-deb, rpmbuild (Ubuntu: sudo apt install rpm), Node.js and npm ci.
 set -eu
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' package.json)
@@ -9,6 +9,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 root=$work/root
 ext=$root/usr/share/gnome-shell/extensions/sharppaw@sharathspawar.github.io
+classic=$root/usr/share/gnome-shell/extensions/sharppaw-classic@sharathspawar.github.io
 mkdir -p dist
 
 install -Dm755 linux/sharppaw "$root/usr/bin/sharppaw"
@@ -19,7 +20,10 @@ install -Dm644 LICENSE "$root/usr/share/doc/sharppaw/copyright"
 install -Dm644 -t "$ext" extension.js metadata.json
 install -Dm644 -t "$ext/src" src/*.js
 install -Dm644 -t "$root/usr/share/sharppaw/src" src/*.js
-install -Dm644 -t "$root/usr/share/sharppaw/linux" linux/overlay.js linux/hide-pointer.py
+node linux/classic/build.js extension.js "$work/classic/extension.js"
+node linux/classic/build.js linux/overlay.js "$work/classic/overlay-classic.js"
+install -Dm644 -t "$classic" "$work/classic/extension.js" linux/classic/metadata.json
+install -Dm644 -t "$root/usr/share/sharppaw/linux" linux/overlay.js linux/hide-pointer.py "$work/classic/overlay-classic.js"
 
 cp -r "$root" "$work/deb"
 mkdir "$work/deb/DEBIAN"
@@ -34,7 +38,8 @@ Priority: optional
 Homepage: https://github.com/sharathspawar/SharpPaw
 Description: $about
 END
-dpkg-deb --root-owner-group --build "$work/deb" "dist/sharppaw_${version}_all.deb"
+# xz, because Debian 11 cannot open the newer zstd
+dpkg-deb -Zxz --root-owner-group --build "$work/deb" "dist/sharppaw_${version}_all.deb"
 
 cat > "$work/sharppaw.spec" <<END
 Name: sharppaw
@@ -56,6 +61,7 @@ cp -r "$root/." "%{buildroot}/"
 /usr/share/icons/hicolor/256x256/apps/sharppaw.png
 /usr/share/doc/sharppaw
 /usr/share/gnome-shell/extensions/sharppaw@sharathspawar.github.io
+/usr/share/gnome-shell/extensions/sharppaw-classic@sharathspawar.github.io
 /usr/share/sharppaw
 END
 rpmbuild -bb --quiet --define "_topdir $work/rpm" --define "_rpmdir $PWD/dist" \

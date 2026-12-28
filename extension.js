@@ -1,6 +1,7 @@
 // The desktop version: hides the real pointer, draws a laser dot in its exact
 // place, and lets the kitten run after it.
 // GNOME calls enable() and disable(). The lock screen always gets the normal pointer.
+// GNOME 45 and later runs this file. linux/classic/build.js turns it into one for 3.36 to 44.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -10,6 +11,7 @@ import St from 'gi://St';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import * as builtInBrain from './src/brain.js';
 import { CairoCanvas } from './src/cairo-canvas.js';
 import { drawCat, drawLaser } from './src/cat.js';
 import { Kitten, SCALE } from './src/kitten.js';
@@ -34,12 +36,12 @@ function paint(area, draw) {
   try { draw(new CairoCanvas(cr)); } finally { cr.$dispose(); }
 }
 
-// GNOME renamed these functions in 48 and 49; the ?. picks the one that exists.
+// GNOME renamed these functions over the years; the ?. picks the one that exists.
 function findTracker() {
-  return global.backend.get_cursor_tracker?.() ?? Meta.CursorTracker.get_for_display(global.display);
+  return global.backend?.get_cursor_tracker?.() ?? Meta.CursorTracker.get_for_display(global.display);
 }
 function keepOnTop(on) { // keeps the kitten above full-screen windows
-  if (global.compositor.disable_unredirect) global.compositor[on ? 'disable_unredirect' : 'enable_unredirect']();
+  if (global.compositor?.disable_unredirect) global.compositor[on ? 'disable_unredirect' : 'enable_unredirect']();
   else Meta[on ? 'disable_unredirect_for_display' : 'enable_unredirect_for_display'](global.display);
 }
 function showPointer(tracker, on) {
@@ -48,6 +50,15 @@ function showPointer(tracker, on) {
   if (on) seat.uninhibit_unfocus(); else seat.inhibit_unfocus();
   if (tracker.inhibit_cursor_visibility) tracker[on ? 'uninhibit_cursor_visibility' : 'inhibit_cursor_visibility']();
   else tracker.set_pointer_visible(on);
+}
+
+function makeTimeline(actor) {
+  const settings = { duration: 1000, repeat_count: -1 };
+  try {
+    return new Clutter.Timeline({ actor, ...settings });
+  } catch { // GNOME 3.36 has one clock for the whole screen, so a timeline takes no actor
+    return new Clutter.Timeline(settings);
+  }
 }
 
 const clock = () => GLib.get_monotonic_time() / 1000; // ms
@@ -59,7 +70,7 @@ export default class KittenCursor extends Extension {
     this._mods = mods;
     this._last = clock();
     this._ticks = 0;
-    this._brain = null;
+    this._brain = builtInBrain;
     this._lastError = null;
 
     this._area = new St.DrawingArea({ width: WIDTH, height: HEIGHT, reactive: false });
@@ -70,12 +81,13 @@ export default class KittenCursor extends Extension {
     global.stage.add_child(this._laser);
 
     // A project folder linked into GNOME (see the README) reads brain.js again on every
-    // save. An installed copy loads it once and never picks up a changed file.
-    this._linked = GLib.file_test(this.path, GLib.FileTest.IS_SYMLINK);
-    this._loadBrain();
-    if (this._linked) this._watchBrain();
+    // save. An installed copy never picks up a changed file.
+    if (GLib.file_test(this.path, GLib.FileTest.IS_SYMLINK)) {
+      this._loadBrain();
+      this._watchBrain();
+    }
 
-    this._timeline = new Clutter.Timeline({ actor: this._area, duration: 1000, repeat_count: -1 });
+    this._timeline = makeTimeline(this._area);
     this._timeline.connect('new-frame', () => this._frame());
     this._timeline.start();
     this._place();
@@ -103,11 +115,11 @@ export default class KittenCursor extends Extension {
     this._area = this._laser = this._kitten = this._brain = null;
   }
 
-  // In a linked project folder, ?v= makes GNOME read the file again; it otherwise
-  // keeps the first copy until you log out.
+  // The ?v= makes GNOME read the file again; it otherwise keeps the first copy
+  // until you log out.
   async _loadBrain() {
     try {
-      const brain = await import(`${this.dir.get_uri()}/src/brain.js${this._linked ? `?v=${GLib.get_real_time()}` : ''}`);
+      const brain = await import(`${this.dir.get_uri()}/src/brain.js?v=${GLib.get_real_time()}`);
       if (!this._area) return; // switched off while loading
       this._brain = brain;
       this._lastError = null;
@@ -139,7 +151,6 @@ export default class KittenCursor extends Extension {
   }
 
   _think(input) {
-    if (!this._brain) return 'idle';
     try {
       const { trail, ...rest } = input;
       const shake = this._brain.measureShake(trail);

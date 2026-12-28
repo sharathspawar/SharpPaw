@@ -6,7 +6,7 @@ import Meta from 'gi://Meta';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-const UUID = 'sharppaw@sharathspawar.github.io';
+const UUIDS = ['sharppaw@sharathspawar.github.io', 'sharppaw-classic@sharathspawar.github.io']; // GNOME 45 on, and before
 const wait = (ms) => new Promise((done) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { done(); return GLib.SOURCE_REMOVE; }));
 const { PRESSED, RELEASED } = Clutter.ButtonState;
 
@@ -25,7 +25,7 @@ export default class Driver extends Extension {
   async run() {
     let ext;
     for (let i = 0; i < 100; i++) {
-      ext = Main.extensionManager.lookup(UUID);
+      ext = UUIDS.map((id) => Main.extensionManager.lookup(id)).find((e) => e?.stateObj);
       if (ext?.stateObj?._kitten && ext.stateObj._brain) break;
       await wait(200);
     }
@@ -35,7 +35,7 @@ export default class Driver extends Extension {
     Main.overview.hide();
     await wait(1500);
 
-    const tracker = global.backend.get_cursor_tracker?.() ?? Meta.CursorTracker.get_for_display(global.display);
+    const tracker = global.backend?.get_cursor_tracker?.() ?? Meta.CursorTracker.get_for_display(global.display);
     const mouse = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
     const t = () => GLib.get_monotonic_time();
     let x = 400, y = 400, seen = new Set(), off = 0;
@@ -88,7 +88,7 @@ export default class Driver extends Extension {
 
     // Does a real window still get the mouse?
     const file = `${GLib.getenv('SHARPPAW_RESULT')}.window`;
-    const win = Gio.Subprocess.new(['gjs', '-m', GLib.getenv('SHARPPAW_WINDOW'), file], Gio.SubprocessFlags.NONE);
+    const win = Gio.Subprocess.new([...GLib.getenv('SHARPPAW_WINDOW').split(' '), file], Gio.SubprocessFlags.NONE);
     await wait(3500);
     const reached = async (name) => {
       const read = () => JSON.parse(new TextDecoder().decode(GLib.file_get_contents(file)[1]));
@@ -114,7 +114,7 @@ export default class Driver extends Extension {
     this.check(linked ? 'project folder: a saved brain.js is loaded' : 'installed: a changed brain.js is ignored',
       (app._brain !== before) === linked);
 
-    Main.extensionManager.disableExtension(UUID);
+    Main.extensionManager.disableExtension(ext.uuid);
     await wait(500);
     this.check('real pointer back after switching off', tracker.get_pointer_visible());
     await reached('kitten off: a window gets them too');
