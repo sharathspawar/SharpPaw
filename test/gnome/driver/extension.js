@@ -106,6 +106,14 @@ export default class Driver extends Extension {
     await reached('kitten on: a window gets clicks, movement and scrolling');
     this.check('dot on the pointer', off <= 1, `${off} px off`);
 
+    // Only a linked project folder may pick up a changed brain.js.
+    const linked = GLib.file_test(ext.path, GLib.FileTest.IS_SYMLINK), before = app._brain;
+    ext.dir.get_child('src').get_child('brain.js').set_attribute_uint64('time::modified',
+      Math.floor(GLib.get_real_time() / 1e6), Gio.FileQueryInfoFlags.NONE, null);
+    await wait(1500);
+    this.check(linked ? 'project folder: a saved brain.js is loaded' : 'installed: a changed brain.js is ignored',
+      (app._brain !== before) === linked);
+
     Main.extensionManager.disableExtension(UUID);
     await wait(500);
     this.check('real pointer back after switching off', tracker.get_pointer_visible());

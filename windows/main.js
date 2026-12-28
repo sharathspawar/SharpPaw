@@ -13,7 +13,7 @@ import { buttons, restore, showDot } from './pointer.js';
 
 const FRAME_MS = 16;
 const CALM = ['idle', 'sit', 'sleep'];
-const LOG = process.env.SHARPPAW_LOG; // used by the tests
+const LOG = process.env.SHARPPAW_LOG; // used by the tests: only what the kitten does, never where the mouse is
 const AT_LOGIN = '--login'; // Windows starts us with this
 const STATE = join(app.getPath('userData'), 'state'); // what the user chose last: on or off
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -64,7 +64,7 @@ function run() {
 
     const { trail, ...input } = kitten.read(t);
     kitten.play(chooseAction({ ...input, shake: measureShake(trail) }));
-    if (LOG) appendFileSync(LOG, `${JSON.stringify({ action: player.name, x, y })}\n`);
+    if (LOG) appendFileSync(LOG, `${JSON.stringify({ action: player.name })}\n`);
 
     // Save power: a quarter of the frames is enough for a resting kitten.
     if (input.idleMs > 1000 && CALM.includes(player.name) && ++ticks % 4) return;

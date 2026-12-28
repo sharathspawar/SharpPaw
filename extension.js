@@ -69,8 +69,11 @@ export default class KittenCursor extends Extension {
     this._laser.connect('repaint', (area) => paint(area, (ctx) => drawLaser(ctx, LASER / 2, LASER / 2)));
     global.stage.add_child(this._laser);
 
+    // A project folder linked into GNOME (see the README) reads brain.js again on every
+    // save. An installed copy loads it once and never picks up a changed file.
+    this._linked = GLib.file_test(this.path, GLib.FileTest.IS_SYMLINK);
     this._loadBrain();
-    this._watchBrain();
+    if (this._linked) this._watchBrain();
 
     this._timeline = new Clutter.Timeline({ actor: this._area, duration: 1000, repeat_count: -1 });
     this._timeline.connect('new-frame', () => this._frame());
@@ -100,11 +103,11 @@ export default class KittenCursor extends Extension {
     this._area = this._laser = this._kitten = this._brain = null;
   }
 
-  // The ?v= makes GNOME read the file again; it otherwise keeps the first copy
-  // until you log out.
+  // In a linked project folder, ?v= makes GNOME read the file again; it otherwise
+  // keeps the first copy until you log out.
   async _loadBrain() {
     try {
-      const brain = await import(`${this.dir.get_uri()}/src/brain.js?v=${GLib.get_real_time()}`);
+      const brain = await import(`${this.dir.get_uri()}/src/brain.js${this._linked ? `?v=${GLib.get_real_time()}` : ''}`);
       if (!this._area) return; // switched off while loading
       this._brain = brain;
       this._lastError = null;
