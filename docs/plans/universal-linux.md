@@ -2,7 +2,9 @@
 
 Status: waiting for approval. No code before that. Each phase is its own PR.
 
-Decided by Sharath, 28 Dec 2026: Ubuntu 20.04 is the oldest supported version.
+Decided by Sharath, 28 Dec 2026:
+- Ubuntu 20.04 is the oldest supported version.
+- Where chasing is impossible, a pointer theme shows the red dot with the kitten beside it, using all its animations. It is built last.
 
 ## Problem
 SharpPaw 0.1.0 runs on GNOME 45 to 50, and on other desktops only under X11. People on an older or newer Linux install it and get no kitten.
@@ -42,7 +44,7 @@ The numbers include servers and come from one country, so they are a guide and n
 | 2. Old GNOME | GNOME 3.36 to 44: Ubuntu 20.04 and 22.04, Debian 11 and 12 | A second extension, built from the same code for the older engine. The X11 version gets the same build. |
 | 3. KDE | Plasma 5.27 and later on Wayland | A KWin script. KWin tells scripts where the pointer is (`workspace.cursorPos`). |
 | 4. Sway, Hyprland, COSMIC | Recent versions on Wayland | A see-through layer, plus the pointer position from the desktop: `hyprctl cursorpos`, or the cursor session in `ext-image-copy-capture-v1` |
-| 5. Everything else | Any desktop that lets you choose a pointer theme | A pointer theme: the red dot with a small kitten beside it. It moves with the pointer but does not chase it. |
+| 5. Everything else (last) | Any desktop that lets you choose a pointer theme | A pointer theme: the red dot with a small animated kitten beside it. It moves with the pointer but does not chase it. |
 
 Cut-off: Ubuntu 20.04, and other systems from the same time on (GNOME 3.36). Ubuntu 18.04 and older are left out.
 
@@ -52,6 +54,30 @@ Phase 2 does Ubuntu 22.04 first, because it has three times as many users as 20.
 - We have found no way to read mouse clicks there, so the kitten may chase, sit and sleep but not paw or carry yarn.
 - The real pointer stays. A pointer theme can turn it into the red dot, as on Windows.
 - Both start with a small experiment. If it fails, that desktop gets phase 5 instead.
+
+### Phase 5: all the animations in a pointer theme
+A pointer theme is a set of pictures and short loops, one for each pointer shape. It cannot see movement, clicks or rest. But the desktop and the apps change the shape by themselves, so each shape gets its own animations. All 16 are used:
+
+| Pointer shape | When it shows | Kitten |
+|---|---|---|
+| Normal | Most of the time | A loop: idle, catch, sit, sleep |
+| Link | Over something clickable | Left paw, right paw |
+| Text | Over text | Sits still, so it does not distract |
+| Busy in the background | An app is starting | Chases the ball |
+| Wait | The app is busy | Runs |
+| Open hand | Over something you can drag | Both paws |
+| Closed hand, move | While dragging | Carries the yarn, cuddles it |
+| Copy | Dropping makes a copy | Drops the yarn |
+| Not allowed | You cannot drop or click here | Dizzy |
+| Help | Over something with help | Purrs |
+| Resize | At a window edge | Walks |
+| Cross, zoom | Drawing and zooming | Hops |
+
+- The pictures are made from `src/` by a script, so the kitten looks the same everywhere.
+- The normal loop always plays the same way. The kitten may fall asleep while you move the mouse.
+- Some apps draw their own pointer, or show only the first picture. The first picture of every loop must therefore look good by itself.
+- Experiment first: how large a pointer can be before desktops cut it off or slow down, and whether the loops play smoothly.
+- `sharppaw off` puts back the pointer theme and size the user had before.
 
 ## Options for phase 2
 
@@ -92,7 +118,7 @@ none of these        -> offers the pointer theme
 | 1 | `test/gnome/run.sh package` on Ubuntu 26.10 |
 | 2 | The same on Ubuntu 22.04 and Debian 12. Ubuntu 20.04 and Debian 11 need a virtual X11 screen, because their GNOME cannot run without one. Plus an upgrade from the old extension to the new one. |
 | 3, 4 | The desktop in a virtual session with a simulated mouse, then one real computer |
-| 5 | The theme loads and its click point is exactly on the dot |
+| 5 | The theme loads, every shape has its animation, the click point is exactly on the dot in every picture, and `sharppaw off` restores the old theme |
 
 Everything that works today must keep passing in every phase.
 
@@ -101,6 +127,3 @@ One release per phase. If one goes wrong, revert its PR and release a higher ver
 
 ## Success
 GNOME versions tested on every PR: 5 now (46 to 50), 10 after phase 2 (3.36, 3.38, 42, 43 and 51 added). Read in the Linux workflow on GitHub.
-
-## Question
-Is the pointer theme good enough where chasing is impossible?
