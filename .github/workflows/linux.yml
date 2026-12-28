@@ -17,9 +17,16 @@ jobs:
         with: { name: linux, path: dist/ }
 
   x11:
+    name: ${{ matrix.name }}
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x11, os: ubuntu-24.04 }
+          - { name: x11-old, os: ubuntu-22.04 } # its JavaScript engine is from 2021
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -28,7 +35,7 @@ jobs:
       - run: dbus-run-session -- python3 test/x11/test.py shots
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: x11-pictures, path: shots/ }
+        with: { name: '${{ matrix.name }}-pictures', path: shots/ }
 
   gnome:
     needs: build
