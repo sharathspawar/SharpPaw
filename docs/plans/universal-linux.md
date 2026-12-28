@@ -2,6 +2,8 @@
 
 Status: waiting for approval. No code before that. Each phase is its own PR.
 
+Decided by Sharath, 28 Dec 2026: Ubuntu 20.04 is the oldest supported version.
+
 ## Problem
 SharpPaw 0.1.0 runs on GNOME 45 to 50, and on other desktops only under X11. People on an older or newer Linux install it and get no kitten.
 
@@ -11,6 +13,20 @@ SharpPaw 0.1.0 runs on GNOME 45 to 50, and on other desktops only under X11. Peo
 | Ubuntu 22.04 and Mint 21 on X11 | **Crash on the first frame, with the real pointer already hidden** (see phase 0) |
 | Ubuntu 26.10 (GNOME 51) | GNOME refuses the extension, because `metadata.json` stops at 50 |
 | KDE Plasma, Sway, Hyprland, COSMIC on Wayland | Not supported |
+
+## How many people
+
+Share of Ubuntu computers seen by the [French Ubuntu download server](https://fr.archive.ubuntu.com/stats/stats_of_day-1.html), average of 30 Nov to 27 Dec 2026, about 1.3 million computers a day:
+
+| Ubuntu | Share | This version and newer | GNOME | SharpPaw 0.1.0 |
+|---|---|---|---|---|
+| 26.04 | 11.8% | 12% | 50 | Works |
+| 24.04 | 39.3% | 52% | 46 | Works |
+| 22.04 | 31.8% | 84% | 42 | No |
+| 20.04 | 10.0% | 94% | 3.36 | No |
+| 18.04 | 3.0% | 97% | 3.28 | No, and left out |
+
+The numbers include servers and come from one country, so they are a guide and not a count of desktops.
 
 ## Causes
 1. **Newer JavaScript than old systems have.** `src/player.js` uses `Object.hasOwn`, which arrived in engine 92. Ubuntu 22.04 has 91. Ubuntu 20.04 has no `import` in GNOME's JavaScript at all.
@@ -28,7 +44,9 @@ SharpPaw 0.1.0 runs on GNOME 45 to 50, and on other desktops only under X11. Peo
 | 4. Sway, Hyprland, COSMIC | Recent versions on Wayland | A see-through layer, plus the pointer position from the desktop: `hyprctl cursorpos`, or the cursor session in `ext-image-copy-capture-v1` |
 | 5. Everything else | Any desktop that lets you choose a pointer theme | A pointer theme: the red dot with a small kitten beside it. It moves with the pointer but does not chase it. |
 
-Cut-off: systems from 2020 on. Ubuntu 18.04 and older are left out.
+Cut-off: Ubuntu 20.04, and other systems from the same time on (GNOME 3.36). Ubuntu 18.04 and older are left out.
+
+Phase 2 does Ubuntu 22.04 first, because it has three times as many users as 20.04. Both use the same build.
 
 ### Expected limits in phases 3 and 4
 - We have found no way to read mouse clicks there, so the kitten may chase, sit and sleep but not paw or carry yarn.
@@ -40,7 +58,7 @@ Cut-off: systems from 2020 on. Ubuntu 18.04 and older are left out.
 | | Good | Bad |
 |---|---|---|
 | A. Small old-style extension that loads `src/` with `import()` | No build step | GNOME 40 and later only, so not Ubuntu 20.04 or Debian 11 |
-| **B. Build one older-style file from the same code (chosen)** | One source for every version, back to 3.36 | Adds a build tool (esbuild) |
+| **B. Build one older-style file from the same code (chosen)** | One source for every version, back to 3.36. The only one of A and B that reaches Ubuntu 20.04. | Adds a build tool (esbuild) |
 | C. Separate copy for old systems | Simple to start | Two kittens to maintain |
 
 Tried for B: esbuild turned the brain, the drawing and the movements into one 29 KB file for engine 68 (Ubuntu 20.04) and removed the newer syntax. It does not replace missing functions such as `Object.hasOwn`, so tests on real old systems are still needed.
@@ -84,6 +102,5 @@ One release per phase. If one goes wrong, revert its PR and release a higher ver
 ## Success
 GNOME versions tested on every PR: 5 now (46 to 50), 10 after phase 2 (3.36, 3.38, 42, 43 and 51 added). Read in the Linux workflow on GitHub.
 
-## Questions
-1. Is 2020 the right cut-off? Ubuntu 20.04 and Debian 11 no longer get standard updates, and leaving them out would make phase 2 smaller.
-2. Is the pointer theme good enough where chasing is impossible?
+## Question
+Is the pointer theme good enough where chasing is impossible?
