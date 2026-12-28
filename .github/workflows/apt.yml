@@ -1,5 +1,7 @@
 # Puts every published release on the apt download page, so that
 # "sudo apt install sharppaw" finds it, then installs it the way the README says.
+# A release starts this file from its tag, which could hold anything. So that run only
+# starts a second one from main, and only main gets to use the signing key.
 name: Apt page
 on:
   release:
@@ -10,23 +12,38 @@ permissions:
 concurrency: apt-page
 
 jobs:
+  start:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run apt.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: '${{ github.token }}' }
+
   publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      attestations: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 } # with all tags, to see which are on main
       - name: Get the .deb of every release
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          mkdir debs
+          mkdir debs new
           for tag in $(gh release list --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName'); do
-            gh release download "$tag" --pattern '*.deb' --dir debs
+            git merge-base --is-ancestor "refs/tags/$tag" HEAD || { echo "$tag is not on main"; exit 1; }
+            gh release download "$tag" --pattern '*.deb' --dir new
+            for deb in new/*.deb; do linux/apt/check.sh "$tag" "$deb"; done
+            mv new/*.deb debs/
           done
           ls -l debs
       - name: Sign and build
@@ -35,10 +52,10 @@ jobs:
           sudo apt-get install -yq apt-utils
           printf '%s' "$KEY" | gpg --batch --import
           linux/apt/build.sh debs site
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with: { path: site }
       - id: deploy
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   install:
     needs: publish
@@ -49,7 +66,7 @@ jobs:
         image: ['ubuntu:24.04', 'ubuntu:26.04', 'debian:13']
     container: ${{ matrix.image }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: apt-get update -q && apt-get install -yq sudo wget ca-certificates
       - name: Run the commands from the README
         env: { DEBIAN_FRONTEND: noninteractive }
