@@ -261,14 +261,20 @@ def show(when):
 
 show("before")
 kill("--type=gpu-process")
+time.sleep(1)
+wait_for(lambda: parts("--type=gpu-process") and dots() == 3, 15)
 time.sleep(4)
 show("after one")
 check("the graphics part crashes once: the kitten comes back", kitten_here("6-gpu") > 150, f"{kitten_here('6-gpu')} pixels")
 for i in range(5):
+    if not wait_for(lambda: parts("--type=gpu-process"), 10):
+        break  # it gave up
+    time.sleep(1.5)
     kill("--type=gpu-process")
     time.sleep(1.5)
     show(f"after {i + 2}")
-check("the graphics part keeps crashing: it gives up, the normal pointer is back", *normal_back("gpu"))
+check("the graphics part keeps crashing: it gives up, the normal pointer is back", *normal_back("gpu", 10))
+check("the graphics part keeps crashing: it does not start again by itself", not wait_for(lambda: dots() > 0, 6))
 seen = window_visible("6-gpu-many")
 check("the graphics part keeps crashing: the screen stays visible", seen > 0.8, f"{seen:.0%} visible")
 stop_all()

@@ -20,7 +20,9 @@ const here = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 let windows = []; // { win, bounds }, one per screen
 let left = 0, width = 0; // all screens together
-const problems = []; // when a part of the app crashed
+// When a part of the app crashed. After a restart we are told about the ones before it.
+const PROBLEMS = '--problems=';
+const problems = (process.argv.find((a) => a.startsWith(PROBLEMS)) ?? PROBLEMS).slice(PROBLEMS.length).split(',').filter(Boolean).map(Number);
 let helper; // the program that puts the normal pointer back
 let graphics = null, graphicsLost = 0; // the number of the graphics part, and when we last lost it
 let tray; // kept here, or the icon disappears
@@ -55,7 +57,12 @@ function noGraphics() {
   if (Date.now() - graphicsLost < 1000) return; // Electron told us, and we saw it ourselves
   graphicsLost = Date.now();
   graphics = null;
-  retry(openWindows, 'The graphics part keeps crashing.');
+  // New windows stay empty without it, so start the whole app again.
+  retry(() => {
+    const args = process.argv.slice(1).filter((a) => !a.startsWith(PROBLEMS));
+    app.relaunch({ args: [...args, PROBLEMS + problems.join()] });
+    stop();
+  }, 'The graphics part keeps crashing.');
 }
 
 /** Every second. Electron does not always tell us that the graphics part is gone, so look. */
@@ -164,6 +171,8 @@ if (atLogin && existsSync(STATE) && readFileSync(STATE, 'utf8') === 'off') {
     if (app.isPackaged && !existsSync(STATE)) startWithWindows(true); // just installed
     writeFileSync(STATE, 'on');
     addTray();
+    // The helper of the app before us may still be putting the normal pointer back.
+    if (problems.length) setTimeout(showDot, 1500);
     showDot();
     run();
     setInterval(check, 1000);

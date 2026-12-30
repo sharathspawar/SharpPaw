@@ -275,16 +275,18 @@ for i in range(4):  # several times: the effects are not always ready at the sam
         time.sleep(1.5)
     wm = start("xfwm4", "--replace", "--compositor=on", stderr=subprocess.DEVNULL)
     begin, before = time.time(), True
-    while time.time() - begin < 4:
+    while time.time() - begin < 15:  # usually well under a second, but some effects start slowly
         now = red("20-moment") or arrow("20-moment")
         if not now and not before:  # twice in a row, so not just between the two
             lost.append(f"round {i + 1} after {time.time() - begin:.1f} s")
         before = now
+        if time.time() - begin > 2 and red("20-moment"):
+            break
     back += red(f"20-effects-again-{i + 1}")
 check("window effects on again, 4 times: the kitten is back", app.poll() is None and back == 4, f"{back} of 4")
 check("window effects on again: never a moment without a pointer", not lost, f"{lost[:6]}")
 if not all(results[-2:]):
-    print(run("xwininfo", "-root", "-tree").stdout, open(log).read()[-600:], flush=True)
+    print(run("xwininfo", "-root", "-tree").stdout, "\n".join(l for l in open(log).read().splitlines() if not l.startswith("{"))[-1500:], flush=True)
 clean()
 
 for _ in range(8):

@@ -107,6 +107,7 @@ function start(app) {
   // The real pointer goes only when the dot is seen. Window effects that have just started,
   // at login for example, may not draw our windows yet: then show them once more.
   let playing = false, coming = false;
+  const hide = () => { try { hidePointer(); } catch (err) { fail(err.message); } };
   const come = () => {
     if (coming || playing) return;
     coming = true;
@@ -114,14 +115,15 @@ function start(app) {
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
       if (!screen.is_composited()) { coming = false; return GLib.SOURCE_REMOVE; }
       waits++;
-      if ((waits > 1 && dotSeen()) || waits > 100) { // after 10 seconds the effects are ready, even if we cannot look
-        if (LOG) print(`the dot is there after ${waits}`);
+      const seen = waits > 1 && dotSeen();
+      if (seen || waits > 100) { // not seen in 10 seconds: play on, and keep the real pointer too
+        if (LOG) print(`the dot is ${seen ? 'there' : 'NOT seen'} after ${waits}`);
         coming = false;
         playing = true;
-        try { hidePointer(); } catch (err) { fail(err.message); }
+        if (seen) hide();
         return GLib.SOURCE_REMOVE;
       }
-      if (waits % 10 === 0) { body.hide(); dot.hide(); }
+      if (waits % 10 === 0) { body.hide(); dot.hide(); if (LOG) print(`show it again after ${waits}`); }
       [x, y] = readMouse();
       place();
       body.show();
@@ -132,6 +134,7 @@ function start(app) {
   come();
   GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
     if (!GLib.file_test(HELPER, GLib.FileTest.EXISTS)) app.quit(); // SharpPaw was removed
+    else if (playing && !hider && !failed && dotSeen()) hide(); // the dot shows up after all
     else hider?.get_stdin_pipe().write_bytes(GLib.Bytes.new(new Uint8Array([46])), null);
     return GLib.SOURCE_CONTINUE;
   });
@@ -139,6 +142,7 @@ function start(app) {
   // Without window effects our see-through windows would be black boxes, so rest until
   // they are back. KDE switches them off during some full-screen games.
   screen.connect('composited-changed', () => {
+    if (LOG) print(`window effects: ${screen.is_composited()}`);
     if (screen.is_composited()) { come(); return; }
     playing = false;
     body.hide();
