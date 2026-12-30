@@ -83,8 +83,21 @@ case "$(gsettings get org.gnome.shell enabled-extensions)" in
   *"$uuid"*) echo "FAIL switched off, but the next login brought it back" | tee -a "$SHARPPAW_RESULT" ;;
   *) echo "PASS switched off stays off at the next login" ;;
 esac
+# Does the kitten start at login? $1 is what drew it last time, empty for 0.1.0.
+on() {
+  rm -f "$XDG_CONFIG_HOME/sharppaw/used"; echo on >"$XDG_CONFIG_HOME/sharppaw/state"
+  if [ -n "$1" ]; then echo "$1" >"$XDG_CONFIG_HOME/sharppaw/used"; fi
+  gsettings set org.gnome.shell enabled-extensions "[]"
+  $sharppaw login; sleep 1
+  case "$(gsettings get org.gnome.shell enabled-extensions)" in *"$uuid"*) echo yes ;; *) echo no ;; esac
+}
+expect() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1" | tee -a "$SHARPPAW_RESULT"; fi; }
+expect "used on X11 until now: it starts in GNOME" yes "$(on x11 | tail -1)"
+expect "switched off in GNOME's own settings: it stays off" no "$(on "$uuid" | tail -1)"
+if [ "$major" -lt 45 ]; then expect "0.1.0 on X11, then updated: it starts" yes "$(on '' | tail -1)"
+else expect "0.1.0, then switched off in GNOME's own settings: it stays off" no "$(on '' | tail -1)"; fi
 if [ "$mode" = package ]; then # as if the system was upgraded and now needs the other extension
-  echo on >"$XDG_CONFIG_HOME/sharppaw/state"
+  echo on >"$XDG_CONFIG_HOME/sharppaw/state"; echo "$other" >"$XDG_CONFIG_HOME/sharppaw/used"
   gsettings set org.gnome.shell enabled-extensions "['$other']"
   $sharppaw login; sleep 1
   list=$(gsettings get org.gnome.shell enabled-extensions)

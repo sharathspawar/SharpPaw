@@ -10,9 +10,11 @@ APP=io.github.sharathspawar.SharpPaw
 want=${1:-toggle}
 case "$want" in on|off|toggle|login) ;; *) echo "Usage: sharppaw [on|off]" >&2; exit 2 ;; esac
 
-file=${XDG_CONFIG_HOME:-$HOME/.config}/sharppaw/state
-chosen=$(cat "$file" 2>/dev/null)
-remember() { mkdir -p "$(dirname "$file")" && echo "$1" >"$file"; }
+dir=${XDG_CONFIG_HOME:-$HOME/.config}/sharppaw
+chosen=$(cat "$dir/state" 2>/dev/null)
+used=$(cat "$dir/used" 2>/dev/null) # what drew the kitten last time: NEW, OLD or x11
+used=${used:-$NEW} # 0.1.0 did not write this down
+remember() { mkdir -p "$dir" && echo "$1" >"$dir/state" && echo "${uuid:-x11}" >"$dir/used"; }
 
 say() {
   echo "SharpPaw: $1"
@@ -50,8 +52,8 @@ case "$want" in
   toggle) if [ "$now" = on ]; then want=off; else want=on; fi ;;
   login)
     if [ "$chosen" = off ]; then exit; fi
-    # GNOME remembers by itself, unless an upgrade means it now needs the other extension.
-    if [ -n "$uuid" ] && [ -n "$chosen" ] && ! listed "$other"; then exit; fi
+    # GNOME remembers by itself, unless something else drew the kitten until now.
+    if [ -n "$uuid" ] && [ -n "$chosen" ] && [ "$used" = "$uuid" ] && ! listed "$other"; then exit; fi
     want=on ;;
 esac
 remember "$want"
