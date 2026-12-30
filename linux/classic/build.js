@@ -13,7 +13,7 @@ const OLD = {
   }`,
   'resource:///org/gnome/shell/ui/main.js': `const { main } = imports.ui;
     export const notify = (...args) => main.notify(...args);
-    export const { extensionManager, overview } = main;`,
+    export const { extensionManager, overview, sessionMode } = main;`,
 };
 
 function oldForm(path) {

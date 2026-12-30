@@ -26,6 +26,7 @@ const BUTTONS = [
 ];
 const LOG = GLib.getenv('SHARPPAW_LOG'); // used by the tests: only what the kitten does, never where the mouse is
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
+const HELPER = `${HERE}/hide-pointer.py`;
 const clock = () => GLib.get_monotonic_time() / 1000; // ms
 
 /** A window that floats above everything and lets every click through. */
@@ -37,7 +38,11 @@ function floating(width, height, draw) {
     cr.setOperator(Cairo.Operator.CLEAR);
     cr.paint();
     cr.setOperator(Cairo.Operator.OVER);
-    draw(new CairoCanvas(cr));
+    try {
+      draw(new CairoCanvas(cr));
+    } catch (err) { // not at once: GTK is still busy with this drawing
+      GLib.idle_add(GLib.PRIORITY_DEFAULT, () => { fail(err.message); return GLib.SOURCE_REMOVE; });
+    }
     cr.$dispose();
     return true;
   });
@@ -72,11 +77,82 @@ function start(app) {
   };
   place();
 
-  // The dot is showing, so the real pointer can go. It returns when we exit.
-  app.hider = Gio.Subprocess.new(['python3', `${HERE}/hide-pointer.py`], Gio.SubprocessFlags.STDIN_PIPE);
+  // The helper hides the real pointer. It brings it back when we exit, and also when
+  // we are frozen: then it no longer hears from us.
+  let hider = null;
+  const hidePointer = () => {
+    const mine = Gio.Subprocess.new(['python3', HELPER], Gio.SubprocessFlags.STDIN_PIPE);
+    mine.wait_async(null, () => {
+      if (hider === mine) fail('The kitten stopped because it could not go on safely. Start SharpPaw again to bring it back.');
+    });
+    hider = mine;
+  };
+  const showPointer = () => {
+    const old = hider;
+    hider = null;
+    old?.force_exit();
+  };
+
+  /** Is the red of the dot really on the screen, where we put it? */
+  const dotSeen = () => {
+    try {
+      const at = (v, size) => Math.max(0, Math.min(size - 4, Math.round(v) - 2));
+      const spot = Gdk.pixbuf_get_from_window(root, at(x, root.get_width()), at(y, root.get_height()), 4, 4);
+      const colours = spot.get_pixels(), step = spot.get_n_channels();
+      for (let i = 0; i + 2 < 4 * step; i += step) if (colours[i] > 200 && colours[i + 1] < 80 && colours[i + 2] < 80) return true;
+    } catch (err) { /* it cannot look at the screen */ }
+    return false;
+  };
+
+  // The real pointer goes only when the dot is seen. Window effects that have just started,
+  // at login for example, may not draw our windows yet: then show them once more.
+  let playing = false, coming = false;
+  const hide = () => { try { hidePointer(); } catch (err) { fail(err.message); } };
+  const come = () => {
+    if (coming || playing) return;
+    coming = true;
+    let waits = 0;
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+      if (!screen.is_composited()) { coming = false; return GLib.SOURCE_REMOVE; }
+      waits++;
+      const seen = waits > 1 && dotSeen();
+      if (seen || waits > 100) { // not seen in 10 seconds: play on, and keep the real pointer too
+        if (LOG) print(`the dot is ${seen ? 'there' : 'NOT seen'} after ${waits}`);
+        coming = false;
+        playing = true;
+        if (seen) hide();
+        return GLib.SOURCE_REMOVE;
+      }
+      if (waits % 10 === 0) { body.hide(); dot.hide(); if (LOG) print(`show it again after ${waits}`); }
+      [x, y] = readMouse();
+      place();
+      body.show();
+      dot.show();
+      return GLib.SOURCE_CONTINUE;
+    });
+  };
+  come();
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
+    if (!GLib.file_test(HELPER, GLib.FileTest.EXISTS)) app.quit(); // SharpPaw was removed
+    else if (playing && !hider && !failed && dotSeen()) hide(); // the dot shows up after all
+    else hider?.get_stdin_pipe().write_bytes(GLib.Bytes.new(new Uint8Array([46])), null);
+    return GLib.SOURCE_CONTINUE;
+  });
+
+  // Without window effects our see-through windows would be black boxes, so rest until
+  // they are back. KDE switches them off during some full-screen games.
+  screen.connect('composited-changed', () => {
+    if (LOG) print(`window effects: ${screen.is_composited()}`);
+    if (screen.is_composited()) { come(); return; }
+    playing = false;
+    body.hide();
+    dot.hide();
+    showPointer();
+  });
 
   let last = clock(), ticks = 0;
   const frame = () => {
+    if (!playing) return; // resting, see above
     const now = clock();
     let buttons;
     [x, y, buttons] = readMouse();
@@ -128,6 +204,7 @@ function begin() {
   }
 }
 function fail(text) {
+  if (failed) return;
   printerr(`SharpPaw: ${text}`);
   const note = new Gio.Notification();
   note.set_title('SharpPaw');

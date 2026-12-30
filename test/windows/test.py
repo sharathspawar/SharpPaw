@@ -1,10 +1,11 @@
 """Checks the installed SharpPaw.exe on a Windows machine nobody is using.
 
 It moves the real mouse. Usage: python test.py SharpPaw.exe PICTURE_FOLDER
-Needs Pillow.
+Needs Pillow and psutil.
 """
 import ctypes, json, os, subprocess, sys, time, winreg
 from ctypes import wintypes
+import psutil
 from PIL import Image, ImageGrab
 
 EXE, OUT = sys.argv[1], sys.argv[2]
@@ -203,6 +204,160 @@ wait_for(lambda: dots() == 3)
 app.kill()
 check("after a crash the normal pointer is back", *normal_back("crash"))
 subprocess.run(["taskkill", "/F", "/IM", os.path.basename(EXE)], capture_output=True)
+
+# Breaking it on purpose: the screen must stay usable, and the pointer visible.
+def parts(kind):  # the helper programs of SharpPaw: gpu-process, renderer, restore.js
+    found = []
+    for p in psutil.process_iter(["name", "cmdline"]):
+        if p.info["name"] == os.path.basename(EXE) and any(kind in a for a in p.info["cmdline"] or []):
+            found.append(p)
+    return found
+
+
+def kill(kind):
+    for p in parts(kind):
+        try:
+            p.kill()
+        except psutil.NoSuchProcess:
+            pass
+
+
+def window_visible(name):  # is the plain test window still on the screen, not covered by black?
+    image = picture(name)[0].convert("RGB")
+    spots = [image.getpixel((x, y)) for x in range(100, 900, 40) for y in range(120, 600, 40)]
+    good = sum(abs(r - 0xD3) < 12 and abs(g - 0xE0) < 12 and abs(b - 0xD6) < 12 for r, g, b in spots)
+    return good / len(spots)
+
+
+def switch_on():
+    move(500, 400)
+    p = start()
+    ok = wait_for(lambda: dots() == 3)
+    time.sleep(3)
+    return p, ok
+
+
+def kitten_here(name):
+    image, x, y = picture(name)
+    return kitten(image, x, y)
+
+
+def stop_all():
+    subprocess.run(["taskkill", "/F", "/IM", os.path.basename(EXE)], capture_output=True)
+    time.sleep(1)
+
+
+app, ok = switch_on()
+print("INFO parts:", len(parts("--type=gpu-process")), "gpu,", len(parts("--type=renderer")), "renderer,", len(parts("restore.js")), "helper", flush=True)
+kill("--type=renderer")
+time.sleep(4)
+check("the drawing part crashes: the kitten comes back", ok and kitten_here("5-renderer") > 150, f"{kitten_here('5-renderer')} pixels")
+check("the drawing part crashes: the screen stays visible", window_visible("5-renderer") > 0.8)
+
+def show(when):
+    print("INFO", when, "gpu:", [(p.pid, p.status()) for p in parts("--type=gpu-process")], "renderer:", [p.pid for p in parts("--type=renderer")],
+          "app:", app.poll(), "log:", os.path.getsize(LOG), open(LOG + ".problems").read().splitlines()[-4:] if os.path.exists(LOG + ".problems") else "no problems noted", flush=True)
+
+
+show("before")
+kill("--type=gpu-process")
+time.sleep(1)
+wait_for(lambda: parts("--type=gpu-process") and dots() == 3, 15)
+time.sleep(4)
+show("after one")
+check("the graphics part crashes once: the kitten comes back", kitten_here("6-gpu") > 150, f"{kitten_here('6-gpu')} pixels")
+for i in range(5):
+    if not wait_for(lambda: parts("--type=gpu-process"), 10):
+        break  # it gave up
+    time.sleep(1.5)
+    kill("--type=gpu-process")
+    time.sleep(1.5)
+    show(f"after {i + 2}")
+check("the graphics part keeps crashing: it gives up, the normal pointer is back", *normal_back("gpu", 10))
+check("the graphics part keeps crashing: it does not start again by itself", not wait_for(lambda: dots() > 0, 6))
+seen = window_visible("6-gpu-many")
+check("the graphics part keeps crashing: the screen stays visible", seen > 0.8, f"{seen:.0%} visible")
+stop_all()
+
+app, ok = switch_on()
+main = psutil.Process(app.pid)
+main.suspend()
+before = clicks()
+move(520, 420); button(2); button(4)
+time.sleep(1)
+check("frozen: clicks still reach the window below", clicks() - before == 1 and window_visible("7-frozen") > 0.8, f"{clicks() - before} of 1")
+check("frozen: the normal pointer comes back by itself", *normal_back("frozen-alone", 10))
+main.resume()
+check("it goes on: the dot is back", wait_for(lambda: dots() == 3, 5))
+main.suspend()
+main.kill()
+check("frozen, then ended in the task manager: the normal pointer is back", *normal_back("frozen"))
+stop_all()
+
+app, ok = switch_on()
+kill("restore.js")
+time.sleep(1)
+check("the helper is killed: a new one takes over", wait_for(lambda: len(parts("restore.js")) > 0, 5))
+stop_all()
+
+app, ok = switch_on()
+for p in parts("restore.js"):
+    p.suspend()
+stop_all()  # the app and its helper die at the same moment, so nobody can put the pointer back
+check("everything killed at once: there is still a pointer, the dot", dots() in (0, 3), f"{dots()} dots")
+app, ok = switch_on()
+start()
+check("everything killed at once: on and off brings the normal pointer back", wait_for(lambda: app.poll() is not None) and normal_back("all")[0])
+stop_all()
+
+# Another screen size and back, like plugging in a projector.
+class DEVMODE(ctypes.Structure):
+    _fields_ = [("name", ctypes.c_wchar * 32), ("a", ctypes.c_ushort * 2), ("size", ctypes.c_ushort), ("extra", ctypes.c_ushort),
+                ("fields", ctypes.c_ulong), ("b", ctypes.c_byte * 16), ("c", ctypes.c_short * 5), ("form", ctypes.c_wchar * 32),
+                ("log", ctypes.c_ushort), ("bits", ctypes.c_ulong), ("width", ctypes.c_ulong), ("height", ctypes.c_ulong), ("rest", ctypes.c_ulong * 10)]
+
+
+def modes():
+    found, i, m = [], 0, DEVMODE()
+    m.size = ctypes.sizeof(m)
+    while user32.EnumDisplaySettingsW(None, i, ctypes.byref(m)):
+        found.append((m.width, m.height)); i += 1
+    return found
+
+
+def resize(w, h):
+    m = DEVMODE(); m.size = ctypes.sizeof(m)
+    user32.EnumDisplaySettingsW(None, -1, ctypes.byref(m))
+    m.width, m.height, m.fields = w, h, 0x180000
+    return user32.ChangeDisplaySettingsW(ctypes.byref(m), 0)
+
+
+size = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+other = next((m for m in dict.fromkeys(modes()) if m != size and m[0] >= 1000), None)
+print("INFO screen", size, "other", other, flush=True)
+if other:
+    app, ok = switch_on()
+    done = resize(*other)
+    time.sleep(4)
+    now = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    move(500, 400); time.sleep(2)
+    check("another screen size: the kitten and the dot are there", done == 0 and now == other and dots() == 3 and kitten_here("8-size") > 150,
+          f"{now}, {dots()} dots, {kitten_here('8-size')} pixels")
+    resize(*size)
+    time.sleep(4)
+    move(500, 400); time.sleep(2)
+    check("the old screen size again: still there", dots() == 3 and kitten_here("9-size-back") > 150 and window_visible("9-size-back") > 0.8)
+    start()
+    check("switched off after that: the normal pointer is back", wait_for(lambda: app.poll() is not None) and normal_back("size")[0])
+    stop_all()
+
+for _ in range(5):
+    app = start()
+    wait_for(lambda: dots() == 3, 10)
+    start()
+    wait_for(lambda: app.poll() is not None, 10)
+check("on and off 5 times: the normal pointer is back", *normal_back("many"))
+stop_all()
 
 app = start()
 on = wait_for(lambda: dots() == 3)

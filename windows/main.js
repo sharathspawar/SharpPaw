@@ -20,6 +20,11 @@ const here = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 let windows = []; // { win, bounds }, one per screen
 let left = 0, width = 0; // all screens together
+// When a part of the app crashed. After a restart we are told about the ones before it.
+const PROBLEMS = '--problems=';
+const problems = (process.argv.find((a) => a.startsWith(PROBLEMS)) ?? PROBLEMS).slice(PROBLEMS.length).split(',').filter(Boolean).map(Number);
+let helper; // the program that puts the normal pointer back
+let graphics = null, graphicsLost = 0; // the number of the graphics part, and when we last lost it
 let tray; // kept here, or the icon disappears
 
 function stop(err) {
@@ -28,8 +33,51 @@ function stop(err) {
   app.exit(err ? 1 : 0);
 }
 
+/** A part of the app crashed: start it again. At the fourth time within a minute, give up. */
+function retry(part, err) {
+  if (LOG) appendFileSync(`${LOG}.problems`, `${Date.now()} ${err}\n`);
+  const now = Date.now();
+  while (problems.length && now - problems[0] > 60000) problems.shift();
+  if (problems.push(now) > 3) stop(err); else setTimeout(part, 500);
+}
+
+/** The helper puts the normal pointer back when this app is gone. */
+function startHelper() {
+  // detached: otherwise Windows ends it together with a crashed app.
+  helper = fork(here('restore.js'), [], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  helper.on('error', () => {}); // 'exit' follows
+  helper.on('exit', () => retry(startHelper, 'The helper for the normal pointer does not run.'));
+}
+
+const alive = (pid) => {
+  try { return process.kill(pid, 0); } catch (err) { return err.code === 'EPERM'; }
+};
+
+function noGraphics() {
+  if (Date.now() - graphicsLost < 1000) return; // Electron told us, and we saw it ourselves
+  graphicsLost = Date.now();
+  graphics = null;
+  // New windows stay empty without it, so start the whole app again.
+  retry(() => {
+    const args = process.argv.slice(1).filter((a) => !a.startsWith(PROBLEMS));
+    app.relaunch({ args: [...args, PROBLEMS + problems.join()] });
+    stop();
+  }, 'The graphics part keeps crashing.');
+}
+
+/** Every second. Electron does not always tell us that the graphics part is gone, so look. */
+function check() {
+  if (helper.connected) helper.send('alive', () => {}); // a failure means it is gone, and 'exit' follows
+  const pid = app.getAppMetrics().find(({ type }) => type === 'GPU')?.pid;
+  if (LOG && pid !== graphics) appendFileSync(`${LOG}.problems`, `${Date.now()} graphics part: ${pid}, was ${graphics}\n`);
+  if (graphics && !alive(graphics)) noGraphics();
+  else if (pid && alive(pid)) graphics = pid;
+}
+
 function openWindows() {
-  for (const { win } of windows) win.destroy();
+  const old = windows;
+  windows = [];
+  for (const { win } of old) win.destroy();
   const screens = screen.getAllDisplays();
   left = Math.min(...screens.map((s) => s.bounds.x));
   width = Math.max(...screens.map((s) => s.bounds.x + s.bounds.width)) - left;
@@ -43,6 +91,9 @@ function openWindows() {
     win.setAlwaysOnTop(true, 'screen-saver');
     win.loadFile(here('overlay.html'));
     win.once('ready-to-show', () => win.showInactive());
+    win.webContents.on('render-process-gone', () => {
+      if (windows.some((w) => w.win === win)) retry(openWindows, 'The kitten could not be drawn.');
+    });
     return { win, bounds };
   });
 }
@@ -109,16 +160,22 @@ if (atLogin && existsSync(STATE) && readFileSync(STATE, 'utf8') === 'off') {
     // the second copy has its answer, it thinks it is alone and stays.
     if (!other.atLogin) setTimeout(switchOff, 500);
   });
+  app.on('child-process-gone', (_event, { type, reason, exitCode }) => {
+    if (LOG) appendFileSync(`${LOG}.problems`, `${Date.now()} gone: ${type} ${reason} ${exitCode}\n`);
+    if (type === 'GPU') noGraphics();
+  });
   app.on('window-all-closed', () => {});   // windows are reopened when a screen is plugged in
   app.whenReady().then(() => {
-    // detached: otherwise Windows ends this helper together with a crashed app.
-    fork(here('restore.js'), [], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+    startHelper();
     openWindows();
     if (app.isPackaged && !existsSync(STATE)) startWithWindows(true); // just installed
     writeFileSync(STATE, 'on');
     addTray();
+    // The helper of the app before us may still be putting the normal pointer back.
+    if (problems.length) setTimeout(showDot, 1500);
     showDot();
     run();
+    setInterval(check, 1000);
     // Windows loads its own pointers again at these moments.
     const again = () => setTimeout(showDot, 1000);
     powerMonitor.on('resume', again);

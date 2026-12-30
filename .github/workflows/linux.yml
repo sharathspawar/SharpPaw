@@ -19,6 +19,7 @@ jobs:
         run: |
           node linux/classic/build.js test/gnome/driver/extension.js old-tests/driver.js
           node linux/classic/build.js test/gnome/window.js old-tests/window.js
+          node linux/classic/build.js test/gnome/crash.js old-tests/crash.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: linux, path: dist/ }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -64,6 +65,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: linux, path: dist }
       - name: Install
+        id: install
         run: |
           if command -v apt-get; then
             export DEBIAN_FRONTEND=noninteractive
@@ -77,3 +79,6 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: old-tests, path: old-tests }
       - run: OLD_TESTS=$PWD/old-tests test/gnome/run.sh package
+      - name: Break it on purpose
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: TEST=crash OLD_TESTS=$PWD/old-tests test/gnome/run.sh package
