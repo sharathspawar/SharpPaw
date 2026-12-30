@@ -1,6 +1,7 @@
 #!/bin/sh
 # May this .deb be signed? linux/apt/check.sh TAG FILE
 # Ends with 0 for yes. Anything else stops the apt page from being published.
+# Run it in a checkout of main that has all tags.
 # test/apt/check.sh tries every case.
 set -eu
 tag=$1 file=$2
@@ -15,6 +16,8 @@ if [ -n "$known" ]; then
   exit
 fi
 
-# All others: GitHub must have proof that release.yml built this very file from this tag.
+# All others: the tag must be on main, not on some branch,
+git merge-base --is-ancestor "refs/tags/$tag" HEAD || { echo "$tag is not on main" >&2; exit 1; }
+# and GitHub must have proof that release.yml built this very file from this tag.
 gh attestation verify "$file" --repo "$repo" --source-ref "refs/tags/$tag" \
   --signer-workflow "$repo/.github/workflows/release.yml" --deny-self-hosted-runners
