@@ -33,7 +33,7 @@ function stop(err) {
 function retry(part, err) {
   const now = Date.now();
   while (problems.length && now - problems[0] > 60000) problems.shift();
-  if (problems.push(now) > 5) stop(err); else setTimeout(part, 500);
+  if (problems.push(now) > 8) stop(err); else setTimeout(part, 500);
 }
 
 /** The helper puts the normal pointer back when this app is gone. */
@@ -129,6 +129,9 @@ if (atLogin && existsSync(STATE) && readFileSync(STATE, 'utf8') === 'off') {
     // Starting it by hand again switches it off. Not at once: if we are gone before
     // the second copy has its answer, it thinks it is alone and stays.
     if (!other.atLogin) setTimeout(switchOff, 500);
+  });
+  app.on('child-process-gone', (_event, { type }) => {
+    if (type === 'GPU') retry(openWindows, 'The graphics part keeps crashing.');
   });
   app.on('window-all-closed', () => {});   // windows are reopened when a screen is plugged in
   app.whenReady().then(() => {

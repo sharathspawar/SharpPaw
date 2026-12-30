@@ -101,10 +101,22 @@ function start(app) {
 
   // Without window effects our see-through windows would be black boxes, so rest until
   // they are back. KDE switches them off during some full-screen games.
+  const rest = () => {
+    if (screen.is_composited() || !hider) return;
+    body.hide();
+    dot.hide();
+    showPointer();
+  };
+  const goOn = () => {
+    if (!screen.is_composited() || hider) return;
+    body.show();
+    dot.show();
+    hidePointer();
+  };
   screen.connect('composited-changed', () => {
-    if (screen.is_composited() === (hider !== null)) return;
-    for (const win of [body, dot]) win.visible = screen.is_composited();
-    if (screen.is_composited()) hidePointer(); else showPointer();
+    rest();
+    // The effects need a moment before they notice new windows.
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => { goOn(); return GLib.SOURCE_REMOVE; });
   });
 
   let last = clock(), ticks = 0;

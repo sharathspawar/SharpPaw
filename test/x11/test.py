@@ -271,6 +271,8 @@ check("window effects switched off: no black box, and the real pointer is back",
 wm = start("xfwm4", "--replace", "--compositor=on", stderr=subprocess.DEVNULL)
 time.sleep(4)
 check("window effects on again: the kitten is back", app.poll() is None and red("20-effects-again"))
+if not results[-1]:
+    print(run("xwininfo", "-root", "-tree").stdout, open(log).read()[-600:], flush=True)
 clean()
 
 for _ in range(8):
