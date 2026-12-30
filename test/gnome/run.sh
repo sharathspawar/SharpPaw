@@ -69,7 +69,8 @@ if [ "$mode" = package ]; then # like a new user: GNOME was already running duri
   gsettings set org.gnome.shell enabled-extensions "[]"; rm -rf "$XDG_CONFIG_HOME/sharppaw" # a second new user
 fi
 cp -r "$here/driver" "$own/driver@sharppaw.test"
-if [ "$major" -lt 45 ]; then cp "$OLD_TESTS/driver.js" "$own/driver@sharppaw.test/extension.js"; fi
+if [ "${TEST:-}" = crash ]; then cp "$here/crash.js" "$own/driver@sharppaw.test/extension.js"; fi
+if [ "$major" -lt 45 ]; then cp "$OLD_TESTS/${TEST:-driver}.js" "$own/driver@sharppaw.test/extension.js"; fi
 shell_on
 gsettings set org.gnome.shell welcome-dialog-last-shown-version 99 2>/dev/null
 said=$($sharppaw login) # the first login switches it on

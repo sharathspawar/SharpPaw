@@ -195,6 +195,93 @@ check("after an error it stops and the real pointer is back", hidden and app.pol
 if app.poll() is None:
     app.kill()
 
+# Breaking it on purpose: whatever goes wrong, the normal pointer must come back.
+DOT = "(ctx) => drawLaser(ctx, LASER / 2, LASER / 2)"
+LINUX = "sharppaw/linux/overlay"
+in_place = os.path.join("/usr/share/sharppaw/linux", os.path.basename(overlay))
+
+
+def on(path=in_place):
+    mouse("mousemove", *SPOT)
+    p = start("gjs", *([] if old else ["-m"]), path, "on", stdout=open(log, "w"), stderr=subprocess.STDOUT)
+    time.sleep(2.5)
+    return p
+
+
+def ended(p, seconds=6):
+    try:
+        p.wait(seconds)
+        time.sleep(0.5)
+        return True
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def red(name):
+    r, g, b = pixels(picture(name), *SPOT, 0)[0]
+    return r > 200 and g < 80 and b < 80
+
+
+def clean():  # nothing of it may still run when the next check starts
+    subprocess.run(["pkill", "-9", "-f", LINUX])
+    subprocess.run(["pkill", "-9", "-f", "hide-pointer.py"])
+    time.sleep(0.5)
+
+
+copy = os.path.join(tempfile.mkdtemp(), "sharppaw")
+shutil.copytree("/usr/share/sharppaw", copy)
+copied = os.path.join(copy, "linux", os.path.basename(overlay))
+code = open(copied).read()
+assert code.count(DOT) == 1
+with open(copied, "w") as f:
+    f.write(code.replace(DOT, "() => { throw new Error('drawing, made by the test'); }"))
+app = on(copied)
+ended(app)
+check("error while drawing the dot: the real pointer is back", arrow("12-draw-error"), f"exit code: {app.poll()}")
+clean()
+
+app = on()
+hidden = not arrow("13-before-freeze")
+app.send_signal(signal.SIGSTOP)
+time.sleep(6)
+check("frozen: the real pointer is back", hidden and arrow("14-frozen"))
+app.send_signal(signal.SIGCONT)
+check("after the freeze: it stops by itself", ended(app) and arrow("15-after-freeze"))
+clean()
+
+app = on()
+subprocess.run(["pkill", "-9", "-f", "hide-pointer.py"])
+check("the helper is killed: it stops and the real pointer is back", ended(app) and arrow("16-no-helper"))
+clean()
+
+with open(copied, "w") as f:
+    f.write(code)
+app = on(copied)
+hidden = red("17-before-removal")
+shutil.rmtree(copy)
+check("removed while it runs: it stops and the real pointer is back", ended(app) and hidden and arrow("18-removed"))
+clean()
+
+app = on()
+wm = start("xfwm4", "--replace", "--compositor=off", stderr=subprocess.DEVNULL)
+time.sleep(3)
+picture_off = picture("19-no-effects")
+black = sum(max(p) < 20 for p in pixels(picture_off, SPOT[0] - 60, SPOT[1] - 40, 20))
+check("window effects switched off: no black box, and the real pointer is back", black < 200 and arrow("19-no-effects"), f"{black} black pixels")
+wm = start("xfwm4", "--replace", "--compositor=on", stderr=subprocess.DEVNULL)
+time.sleep(4)
+check("window effects on again: the kitten is back", app.poll() is None and red("20-effects-again"))
+clean()
+
+for _ in range(8):
+    app = start("sharppaw", "on", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.6)
+    run("sharppaw", "off")
+ended(app)
+running = subprocess.run(["pgrep", "-f", LINUX + "|hide-pointer.py"], capture_output=True, text=True).stdout.split()
+check("on and off 8 times: nothing left, the real pointer is back", not running and arrow("21-many"), f"still running: {running}")
+clean()
+
 for p in (target, xvfb):
     p.send_signal(signal.SIGTERM)
 print(f"{sum(results)} of {len(results)} passed")
