@@ -84,7 +84,7 @@ Log out and back in, then run `gnome-extensions enable sharppaw@sharathspawar.gi
 - `test/gnome/run.sh`: the GNOME extension, in an invisible session with a simulated mouse.
 - `test/x11/test.py`: the installed package on a virtual X11 screen.
 
-GitHub runs all of them on every pull request, GNOME 46 to 50 included.
+GitHub runs all of them on every pull request, GNOME 3.36 to 50 included.
 
 ## Known limits
 
