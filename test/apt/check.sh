@@ -14,6 +14,12 @@ exit "$GH_ANSWER"
 END
 chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH" GH_LOG="$tmp/asked"
+# v0.1.0 and v0.3.0 were tagged on a branch, v0.2.0 on main
+g() { git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
+git init -q "$tmp/repo" && cd "$tmp/repo"
+g commit -q --allow-empty -m main && git tag v0.2.0
+g commit -q --allow-empty -m branch && git tag v0.1.0 && git tag v0.3.0
+git reset -q --hard v0.2.0
 failed=0
 result() { if [ "$1" = yes ]; then echo "PASS $2"; else echo "FAIL $2"; failed=1; fi; }
 # try NAME WANTED(sign|refuse) GH_ANSWER [arguments for check.sh]
@@ -38,6 +44,8 @@ asked "--repo sharathspawar/SharpPaw"
 asked "--signer-workflow sharathspawar/SharpPaw/.github/workflows/release.yml"
 asked "--source-ref refs/tags/v0.2.0"
 try "new release, no proof: refuse" refuse 1 v0.2.0 "$new"
+try "new release, tag not on main: refuse" refuse 0 v0.3.0 "$new"
+try "new release, tag does not exist: refuse" refuse 0 v0.4.0 "$new"
 try "file does not exist: refuse" refuse 1 v0.2.0 "$tmp/files/none.deb"
 try "no file given: refuse" refuse 0 v0.2.0
 exit $failed
