@@ -254,12 +254,20 @@ time.sleep(4)
 check("the drawing part crashes: the kitten comes back", ok and kitten_here("5-renderer") > 150, f"{kitten_here('5-renderer')} pixels")
 check("the drawing part crashes: the screen stays visible", window_visible("5-renderer") > 0.8)
 
+def show(when):
+    print("INFO", when, "gpu:", [(p.pid, p.status()) for p in parts("--type=gpu-process")], "renderer:", [p.pid for p in parts("--type=renderer")],
+          "app:", app.poll(), open(LOG + ".problems").read().splitlines()[-4:] if os.path.exists(LOG + ".problems") else "no problems noted", flush=True)
+
+
+show("before")
 kill("--type=gpu-process")
 time.sleep(4)
+show("after one")
 check("the graphics part crashes once: the kitten comes back", kitten_here("6-gpu") > 150, f"{kitten_here('6-gpu')} pixels")
 for i in range(5):
     kill("--type=gpu-process")
     time.sleep(1.5)
+    show(f"after {i + 2}")
 check("the graphics part keeps crashing: it gives up, the normal pointer is back", *normal_back("gpu"))
 seen = window_visible("6-gpu-many")
 check("the graphics part keeps crashing: the screen stays visible", seen > 0.8, f"{seen:.0%} visible")

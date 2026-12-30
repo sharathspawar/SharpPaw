@@ -10,11 +10,13 @@ const UUIDS = ['sharppaw@sharathspawar.github.io', 'sharppaw-classic@sharathspaw
 const wait = (ms) => new Promise((done) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { done(); return GLib.SOURCE_REMOVE; }));
 const { PRESSED, RELEASED } = Clutter.ButtonState;
 
+let ran = false; // not in the class: GNOME 45 and 46 can make two of them
+
 export default class Driver extends Extension {
   enable() {
     const file = GLib.getenv('SHARPPAW_RESULT');
-    if (!file || this.ran) return;
-    this.ran = true;
+    if (!file || ran) return;
+    ran = true;
     const lines = [];
     this.check = (name, ok, info = '') => lines.push(`${ok ? 'PASS' : 'FAIL'} ${name} ${info}`);
     this.run().catch((err) => this.check('no error', false, `${err}\n${err.stack}`))

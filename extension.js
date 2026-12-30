@@ -67,8 +67,15 @@ function everyFrame(actor, draw) {
 
 const clock = () => GLib.get_monotonic_time() / 1000; // ms
 
+// GNOME 45 and 46 can start an extension twice when two are switched on at the same
+// time, and would then switch off only one of them.
+let running = null;
+
 export default class KittenCursor extends Extension {
   enable() {
+    running?.disable();
+    running = this;
+
     // The last start never got past its first seconds: the desktop froze or crashed.
     // GNOME would start the kitten again at every login, so switch it off for good.
     if (GLib.file_test(STARTING, GLib.FileTest.EXISTS)) {
@@ -121,6 +128,7 @@ export default class KittenCursor extends Extension {
   }
 
   disable() {
+    if (running === this) running = null;
     // Give the pointer back first, whatever happens after.
     if (this._tracker) {
       showPointer(this._tracker, true);

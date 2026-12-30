@@ -31,6 +31,7 @@ function stop(err) {
 
 /** A part of the app crashed: start it again. At the fourth time within a minute, give up. */
 function retry(part, err) {
+  if (LOG) appendFileSync(`${LOG}.problems`, `${Date.now()} ${err}\n`);
   const now = Date.now();
   while (problems.length && now - problems[0] > 60000) problems.shift();
   if (problems.push(now) > 3) stop(err); else setTimeout(part, 500);
@@ -130,7 +131,8 @@ if (atLogin && existsSync(STATE) && readFileSync(STATE, 'utf8') === 'off') {
     // the second copy has its answer, it thinks it is alone and stays.
     if (!other.atLogin) setTimeout(switchOff, 500);
   });
-  app.on('child-process-gone', (_event, { type }) => {
+  app.on('child-process-gone', (_event, { type, reason, exitCode }) => {
+    if (LOG) appendFileSync(`${LOG}.problems`, `${Date.now()} gone: ${type} ${reason} ${exitCode}\n`);
     if (type === 'GPU') retry(openWindows, 'The graphics part keeps crashing.');
   });
   app.on('window-all-closed', () => {});   // windows are reopened when a screen is plugged in

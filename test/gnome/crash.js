@@ -10,11 +10,13 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const UUIDS = ['sharppaw@sharathspawar.github.io', 'sharppaw-classic@sharathspawar.github.io'];
 const wait = (ms) => new Promise((done) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { done(); return GLib.SOURCE_REMOVE; }));
 
+let ran = false; // not in the class: GNOME 45 and 46 can make two of them
+
 export default class Crash extends Extension {
   enable() {
     const file = GLib.getenv('SHARPPAW_RESULT');
-    if (!file || this.ran) return;
-    this.ran = true;
+    if (!file || ran) return;
+    ran = true;
     const lines = [];
     this.check = (name, ok, info = '') => lines.push(`${ok ? 'PASS' : 'FAIL'} ${name} ${info}`);
     this.run().catch((err) => this.check('no error', false, `${err}\n${err.stack}`))
@@ -68,6 +70,19 @@ export default class Crash extends Extension {
     this.check('locked: the normal pointer is back', isOff(), state());
     Main.sessionMode.popMode('unlock-dialog'); await wait(700); await move(5);
     this.check('unlocked: the kitten is back', isOn(), state());
+
+    // GNOME 45 and 46 can start an extension twice when two are switched on at the same time.
+    app.enable(); await move(5); await wait(300);
+    this.check('started twice: one kitten', isOn(), state());
+    await setOn(false);
+    this.check('started twice, then switched off: the normal pointer is back', isOff(), state());
+    const { uuid, dir, path, metadata } = ext;
+    await setOn(true);
+    const copy = new app.constructor({ ...metadata, uuid, dir, path, metadata });
+    copy.enable(); await move(5); await wait(300);
+    this.check('a second copy started: one kitten', !app._kitten && !!copy._kitten && global.stage.get_n_children() === things + 2, state());
+    copy.disable(); await wait(300);
+    this.check('the second copy switched off: the normal pointer is back', isOff(), state());
 
     // The desktop freezes or crashes in the first seconds: nobody removes this file.
     const starting = GLib.build_filenamev([GLib.get_user_config_dir(), 'sharppaw', 'starting']);
