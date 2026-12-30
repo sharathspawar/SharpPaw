@@ -52,13 +52,20 @@ function showPointer(tracker, on) {
   else tracker.set_pointer_visible(on);
 }
 
-function makeTimeline(actor) {
-  const settings = { duration: 1000, repeat_count: -1 };
+// Calls draw for every picture the screen shows. Returns a function that stops it.
+function everyFrame(actor, draw) {
+  let timeline;
   try {
-    return new Clutter.Timeline({ actor, ...settings });
-  } catch { // GNOME 3.36 has one clock for the whole screen, so a timeline takes no actor
-    return new Clutter.Timeline(settings);
+    timeline = new Clutter.Timeline({ actor, duration: 1000, repeat_count: -1 });
+  } catch {
+    // GNOME 3.36: a timeline takes no actor there, and on a slow computer it leaves no
+    // time for anything else, so the desktop freezes. A timer lets the rest go first.
+    const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 16, () => { draw(); return GLib.SOURCE_CONTINUE; });
+    return () => GLib.source_remove(id);
   }
+  timeline.connect('new-frame', draw);
+  timeline.start();
+  return () => timeline.stop();
 }
 
 const clock = () => GLib.get_monotonic_time() / 1000; // ms
@@ -87,9 +94,7 @@ export default class KittenCursor extends Extension {
       this._watchBrain();
     }
 
-    this._timeline = makeTimeline(this._area);
-    this._timeline.connect('new-frame', () => this._frame());
-    this._timeline.start();
+    this._stopFrames = everyFrame(this._area, () => this._frame());
     this._place();
 
     keepOnTop(true);
@@ -104,8 +109,8 @@ export default class KittenCursor extends Extension {
       keepOnTop(false);
     }
     this._tracker = null;
-    this._timeline?.stop();
-    this._timeline = null;
+    this._stopFrames?.();
+    this._stopFrames = null;
     if (this._reloadId) GLib.source_remove(this._reloadId);
     this._reloadId = 0;
     this._monitor?.cancel();

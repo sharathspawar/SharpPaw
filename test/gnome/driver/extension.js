@@ -87,6 +87,7 @@ export default class Driver extends Extension {
     await wait(4500); expect('rest: chase the ball', 'chase');
 
     // Does a real window still get the mouse?
+    await click(Clutter.BUTTON_PRIMARY); // older GNOME opened its desktop menu during "hold still"; close it
     const file = `${GLib.getenv('SHARPPAW_RESULT')}.window`;
     const win = Gio.Subprocess.new([...GLib.getenv('SHARPPAW_WINDOW').split(' '), file], Gio.SubprocessFlags.NONE);
     const started = t();
