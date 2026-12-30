@@ -20,6 +20,7 @@ const here = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 let windows = []; // { win, bounds }, one per screen
 let left = 0, width = 0; // all screens together
+const problems = []; // when a part of the app crashed
 let tray; // kept here, or the icon disappears
 
 function stop(err) {
@@ -28,8 +29,25 @@ function stop(err) {
   app.exit(err ? 1 : 0);
 }
 
+/** A part of the app crashed: start it again, but do not try for ever. */
+function retry(part, err) {
+  const now = Date.now();
+  while (problems.length && now - problems[0] > 60000) problems.shift();
+  if (problems.push(now) > 5) stop(err); else setTimeout(part, 500);
+}
+
+/** The helper puts the normal pointer back when this app is gone. */
+function startHelper() {
+  // detached: otherwise Windows ends it together with a crashed app.
+  const helper = fork(here('restore.js'), [], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  helper.on('error', () => {}); // 'exit' follows
+  helper.on('exit', () => retry(startHelper, 'The helper for the normal pointer does not run.'));
+}
+
 function openWindows() {
-  for (const { win } of windows) win.destroy();
+  const old = windows;
+  windows = [];
+  for (const { win } of old) win.destroy();
   const screens = screen.getAllDisplays();
   left = Math.min(...screens.map((s) => s.bounds.x));
   width = Math.max(...screens.map((s) => s.bounds.x + s.bounds.width)) - left;
@@ -43,6 +61,9 @@ function openWindows() {
     win.setAlwaysOnTop(true, 'screen-saver');
     win.loadFile(here('overlay.html'));
     win.once('ready-to-show', () => win.showInactive());
+    win.webContents.on('render-process-gone', () => {
+      if (windows.some((w) => w.win === win)) retry(openWindows, 'The kitten could not be drawn.');
+    });
     return { win, bounds };
   });
 }
@@ -111,8 +132,7 @@ if (atLogin && existsSync(STATE) && readFileSync(STATE, 'utf8') === 'off') {
   });
   app.on('window-all-closed', () => {});   // windows are reopened when a screen is plugged in
   app.whenReady().then(() => {
-    // detached: otherwise Windows ends this helper together with a crashed app.
-    fork(here('restore.js'), [], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+    startHelper();
     openWindows();
     if (app.isPackaged && !existsSync(STATE)) startWithWindows(true); // just installed
     writeFileSync(STATE, 'on');

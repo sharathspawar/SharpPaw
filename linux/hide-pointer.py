@@ -1,10 +1,12 @@
 #!/usr/bin/python3
-"""Hides the X11 pointer until stdin closes.
+"""Hides the X11 pointer until stdin closes, or nothing arrives on it for 5 seconds.
 
 A separate process on purpose: X11 shows the pointer again as soon as the
-program that hid it is gone, so even a crash cannot leave you without one.
+program that hid it is gone, so even a crash or a freeze cannot leave you without one.
 """
 import ctypes
+import os
+import select
 import sys
 
 x11 = ctypes.CDLL("libX11.so.6")
@@ -24,4 +26,5 @@ if not xfixes.XFixesQueryVersion(display, major, minor) or major.value < 4:
     sys.exit("SharpPaw: this X server cannot hide the pointer")
 xfixes.XFixesHideCursor(display, x11.XDefaultRootWindow(display))
 x11.XSync(display, 0)
-sys.stdin.read()
+while select.select([0], [], [], 5)[0] and os.read(0, 100):
+    pass

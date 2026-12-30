@@ -79,6 +79,24 @@ gnome-extensions enable driver@sharppaw.test
 for _ in $(seq 120); do grep -q DONE "$SHARPPAW_RESULT" 2>/dev/null && break; sleep 0.5; done
 echo "$early" >>"$SHARPPAW_RESULT"; cat "$SHARPPAW_RESULT"
 grep -q DONE "$SHARPPAW_RESULT" || echo "FAIL no result"
+expect() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1" | tee -a "$SHARPPAW_RESULT"; fi; }
+is_on() { case "$(gsettings get org.gnome.shell enabled-extensions)" in *"$uuid"*) echo yes ;; *) echo no ;; esac; }
+if [ "${TEST:-}" = crash ]; then # the same with a real kill, and with a damaged copy
+  rm -r "$own/driver@sharppaw.test"
+  gnome-extensions enable "$uuid"; gsettings set org.gnome.shell disable-user-extensions true; $sharppaw login
+  expect "GNOME switched all extensions off after a crash: we do not switch them on" true "$(gsettings get org.gnome.shell disable-user-extensions)"
+  gsettings set org.gnome.shell disable-user-extensions false
+  gnome-extensions disable "$uuid"; gnome-extensions enable "$uuid"; sleep 1
+  expect "it runs again" yes "$(is_on)"
+  kill -9 $pid; wait $pid 2>/dev/null; sleep 1 # killed within 10 seconds
+  shell_on; expect "GNOME killed right after the start: at the next login the kitten is off" no "$(is_on)"
+  gnome-extensions enable "$uuid"; sleep 12; kill -9 $pid; wait $pid 2>/dev/null; sleep 1
+  shell_on; expect "GNOME killed later: at the next login the kitten is on" yes "$(is_on)"
+  shell_off; rm -f "$own/$uuid"; mkdir "$own/$uuid"
+  if [ "$mode" = folder ]; then cp "$repo/metadata.json" "$own/$uuid"; else cp "$system/metadata.json" "$own/$uuid"; fi
+  echo 'this is not a program (' >"$own/$uuid/extension.js"
+  shell_on; expect "damaged files: GNOME still starts" yes "$(kill -0 $pid && echo yes)"
+fi
 $sharppaw off; $sharppaw login; sleep 1
 case "$(gsettings get org.gnome.shell enabled-extensions)" in
   *"$uuid"*) echo "FAIL switched off, but the next login brought it back" | tee -a "$SHARPPAW_RESULT" ;;
@@ -89,10 +107,8 @@ on() {
   rm -f "$XDG_CONFIG_HOME/sharppaw/used"; echo on >"$XDG_CONFIG_HOME/sharppaw/state"
   if [ -n "$1" ]; then echo "$1" >"$XDG_CONFIG_HOME/sharppaw/used"; fi
   gsettings set org.gnome.shell enabled-extensions "[]"
-  $sharppaw login; sleep 1
-  case "$(gsettings get org.gnome.shell enabled-extensions)" in *"$uuid"*) echo yes ;; *) echo no ;; esac
+  $sharppaw login; sleep 1; is_on
 }
-expect() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1" | tee -a "$SHARPPAW_RESULT"; fi; }
 expect "used on X11 until now: it starts in GNOME" yes "$(on x11 | tail -1)"
 expect "switched off in GNOME's own settings: it stays off" no "$(on "$uuid" | tail -1)"
 if [ "$major" -lt 45 ]; then expect "0.1.0 on X11, then updated: it starts" yes "$(on '' | tail -1)"

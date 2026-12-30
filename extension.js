@@ -30,11 +30,8 @@ const BUTTONS = [
 ];
 const LEFT = Clutter.ModifierType.BUTTON1_MASK;
 const CALM = ['idle', 'sit', 'sleep'];
-
-function paint(area, draw) {
-  const cr = area.get_context();
-  try { draw(new CairoCanvas(cr)); } finally { cr.$dispose(); }
-}
+const SAFE_S = 10; // after this many seconds a start counts as a good one
+const STARTING = GLib.build_filenamev([GLib.get_user_config_dir(), 'sharppaw', 'starting']);
 
 // GNOME renamed these functions over the years; the ?. picks the one that exists.
 function findTracker() {
@@ -72,6 +69,25 @@ const clock = () => GLib.get_monotonic_time() / 1000; // ms
 
 export default class KittenCursor extends Extension {
   enable() {
+    // The last start never got past its first seconds: the desktop froze or crashed.
+    // GNOME would start the kitten again at every login, so switch it off for good.
+    if (GLib.file_test(STARTING, GLib.FileTest.EXISTS)) {
+      GLib.unlink(STARTING);
+      GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        Main.extensionManager.disableExtension(this.uuid);
+        Main.notify('SharpPaw is switched off', 'The desktop stopped right after the kitten started last time. To try again, open SharpPaw from the app menu.');
+        return GLib.SOURCE_REMOVE;
+      });
+      return;
+    }
+    GLib.mkdir_with_parents(GLib.path_get_dirname(STARTING), 0o700);
+    GLib.file_set_contents(STARTING, '');
+    this._safeId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, SAFE_S, () => {
+      this._safeId = 0;
+      GLib.unlink(STARTING);
+      return GLib.SOURCE_REMOVE;
+    });
+
     const [x, y, mods] = global.get_pointer();
     this._kitten = new Kitten(x, y, clock());
     this._mods = mods;
@@ -82,9 +98,11 @@ export default class KittenCursor extends Extension {
 
     this._area = new St.DrawingArea({ width: WIDTH, height: HEIGHT, reactive: false });
     this._area.connect('repaint', () => this._draw());
+    this._area.connect('destroy', () => this._stop('the kitten is gone'));
     global.stage.add_child(this._area);
     this._laser = new St.DrawingArea({ width: LASER, height: LASER, reactive: false });
-    this._laser.connect('repaint', (area) => paint(area, (ctx) => drawLaser(ctx, LASER / 2, LASER / 2)));
+    this._laser.connect('repaint', () => this._paint(this._laser, (ctx) => drawLaser(ctx, LASER / 2, LASER / 2)));
+    this._laser.connect('destroy', () => this._stop('the dot is gone'));
     global.stage.add_child(this._laser);
 
     // A project folder linked into GNOME (see the README) reads brain.js again on every
@@ -109,15 +127,39 @@ export default class KittenCursor extends Extension {
       keepOnTop(false);
     }
     this._tracker = null;
+    if (this._safeId) {
+      GLib.source_remove(this._safeId);
+      GLib.unlink(STARTING);
+    }
+    this._safeId = 0;
     this._stopFrames?.();
     this._stopFrames = null;
     if (this._reloadId) GLib.source_remove(this._reloadId);
     this._reloadId = 0;
     this._monitor?.cancel();
     this._monitor = null;
-    this._area?.destroy();
-    this._laser?.destroy();
-    this._area = this._laser = this._kitten = this._brain = null;
+    const drawn = [this._area, this._laser];
+    this._area = this._laser = this._kitten = this._brain = null; // before destroy, which calls _stop
+    for (const area of drawn) area?.destroy();
+  }
+
+  /** Something is broken. Never leave the desktop without a pointer. */
+  _stop(err) {
+    if (!this._area) return; // already off
+    console.error(err, 'SharpPaw stopped');
+    this.disable();
+  }
+
+  _paint(area, draw) {
+    try {
+      const cr = area.get_context();
+      try { draw(new CairoCanvas(cr)); } finally { cr.$dispose(); }
+    } catch (err) { // not at once: GNOME is still busy with this drawing
+      GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        if (area === this._area || area === this._laser) this._stop(err);
+        return GLib.SOURCE_REMOVE;
+      });
+    }
   }
 
   // The ?v= makes GNOME read the file again; it otherwise keeps the first copy
@@ -198,9 +240,7 @@ export default class KittenCursor extends Extension {
       this._place();
       this._area.queue_repaint();
     } catch (err) {
-      // Never leave the desktop without a pointer.
-      console.error(err, 'SharpPaw stopped');
-      this.disable();
+      this._stop(err);
     }
   }
 
@@ -214,6 +254,6 @@ export default class KittenCursor extends Extension {
 
   _draw() {
     const { heading, pose } = this._kitten.player;
-    paint(this._area, (ctx) => drawCat(ctx, { x: FEET_X, y: FEET_Y, scale: SCALE, heading, pose, t: clock() / 1000 }));
+    this._paint(this._area, (ctx) => drawCat(ctx, { x: FEET_X, y: FEET_Y, scale: SCALE, heading, pose, t: clock() / 1000 }));
   }
 }

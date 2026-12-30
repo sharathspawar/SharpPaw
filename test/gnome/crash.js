@@ -1,6 +1,7 @@
 // Breaks SharpPaw on purpose in a throwaway GNOME session (TEST=crash ../run.sh).
 // Whatever goes wrong, the desktop must go on and the normal pointer must come back.
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -67,6 +68,22 @@ export default class Crash extends Extension {
     this.check('locked: the normal pointer is back', isOff(), state());
     Main.sessionMode.popMode('unlock-dialog'); await wait(700); await move(5);
     this.check('unlocked: the kitten is back', isOn(), state());
+
+    // The desktop freezes or crashes in the first seconds: nobody removes this file.
+    const starting = GLib.build_filenamev([GLib.get_user_config_dir(), 'sharppaw', 'starting']);
+    const there = () => GLib.file_test(starting, GLib.FileTest.EXISTS);
+    const listed = () => new Gio.Settings({ schema_id: 'org.gnome.shell' }).get_strv('enabled-extensions').includes(ext.uuid);
+    await again();
+    this.check('starting: it is written down', there());
+    await setOn(false);
+    this.check('switched off normally: the note is gone', !there());
+    GLib.file_set_contents(starting, '');
+    await setOn(true); await wait(500);
+    this.check('the desktop died during the last start: the kitten stays off, also at the next login', isOff() && !listed(), state());
+    await setOn(true); await move(5);
+    this.check('and it can be switched on again', isOn(), state());
+    await wait(10500);
+    this.check('after 10 seconds it counts as a good start', !there() && isOn());
 
     for (let i = 0; i < 40; i++) { Main.extensionManager.disableExtension(ext.uuid); await wait(15); Main.extensionManager.enableExtension(ext.uuid); await wait(15); }
     await wait(500); await move(5);
