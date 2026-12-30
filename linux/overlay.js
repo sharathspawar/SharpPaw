@@ -118,7 +118,7 @@ function start(app) {
         if (LOG) print(`the dot is there after ${waits}`);
         coming = false;
         playing = true;
-        hidePointer();
+        try { hidePointer(); } catch (err) { fail(err.message); }
         return GLib.SOURCE_REMOVE;
       }
       if (waits % 10 === 0) { body.hide(); dot.hide(); }
