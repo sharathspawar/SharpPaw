@@ -24,6 +24,7 @@ function parseColor(text) {
 export class CairoCanvas {
   constructor(cr) {
     this.cr = cr;
+    cr.setTolerance(0.25); // a quarter of a pixel, too little to see, and less work
     this.stack = [];
     this.m = [1, 0, 0, 1, 0, 0]; // Cairo's JS binding has no transform(), so we keep our own matrix
     this.fillStyle = this.strokeStyle = '#000000';
@@ -54,7 +55,11 @@ export class CairoCanvas {
   moveTo(x, y) { this.cr.moveTo(...this.point(x, y)); }
   lineTo(x, y) { this.cr.lineTo(...this.point(x, y)); }
   bezierCurveTo(a, b, c, d, e, f) { this.cr.curveTo(...this.point(a, b), ...this.point(c, d), ...this.point(e, f)); }
-  arc(x, y, r, from, to) { this.ellipse(x, y, r, r, 0, from, to); }
+  arc(x, y, r, from, to) {
+    const [a, b, c, d] = this.m;
+    if (b || c || a !== d || a <= 0) this.ellipse(x, y, r, r, 0, from, to); // turned or stretched
+    else this.cr.arc(...this.point(x, y), r * a, from, Math.min(to, from + TAU)); // Cairo's own circle is faster
+  }
 
   ellipse(x, y, rx, ry, rotation, from, to) {
     const sweep = to - from >= TAU ? TAU : (((to - from) % TAU) + TAU) % TAU;
