@@ -29,11 +29,11 @@ function stop(err) {
   app.exit(err ? 1 : 0);
 }
 
-/** A part of the app crashed: start it again, but do not try for ever. */
+/** A part of the app crashed: start it again. At the fourth time within a minute, give up. */
 function retry(part, err) {
   const now = Date.now();
   while (problems.length && now - problems[0] > 60000) problems.shift();
-  if (problems.push(now) > 8) stop(err); else setTimeout(part, 500);
+  if (problems.push(now) > 3) stop(err); else setTimeout(part, 500);
 }
 
 /** The helper puts the normal pointer back when this app is gone. */

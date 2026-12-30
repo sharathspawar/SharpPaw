@@ -254,16 +254,15 @@ time.sleep(4)
 check("the drawing part crashes: the kitten comes back", ok and kitten_here("5-renderer") > 150, f"{kitten_here('5-renderer')} pixels")
 check("the drawing part crashes: the screen stays visible", window_visible("5-renderer") > 0.8)
 
+kill("--type=gpu-process")
+time.sleep(4)
+check("the graphics part crashes once: the kitten comes back", kitten_here("6-gpu") > 150, f"{kitten_here('6-gpu')} pixels")
 for i in range(5):
     kill("--type=gpu-process")
     time.sleep(1.5)
-time.sleep(3)
-seen = window_visible("6-gpu")
-check("the graphics part crashes 5 times: the screen stays visible", seen > 0.8, f"{seen:.0%} visible")
-if app.poll() is None:
-    check("the graphics part crashes 5 times: the kitten is still there", kitten_here("6-gpu") > 150, f"{kitten_here('6-gpu')} pixels")
-else:
-    check("the graphics part crashes 5 times: it stopped, the normal pointer is back", *normal_back("gpu"))
+check("the graphics part keeps crashing: it gives up, the normal pointer is back", *normal_back("gpu"))
+seen = window_visible("6-gpu-many")
+check("the graphics part keeps crashing: the screen stays visible", seen > 0.8, f"{seen:.0%} visible")
 stop_all()
 
 app, ok = switch_on()
