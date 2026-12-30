@@ -39,12 +39,13 @@ The numbers include servers and come from one country, so they are a guide and n
 
 | Phase | Adds | How |
 |---|---|---|
-| 0. Hotfix | Ubuntu 22.04 and Mint 21 on X11 | Replace `Object.hasOwn`. If a frame fails, `overlay.js` quits, which brings the pointer back. |
+| 0. Hotfix (merged, #13) | Ubuntu 22.04 and Mint 21 on X11 | Replace `Object.hasOwn`. If a frame fails, `overlay.js` quits, which brings the pointer back. |
 | 1. New GNOME | GNOME 51 | Add it to `metadata.json` and test on Ubuntu 26.10 |
-| 2. Old GNOME | GNOME 3.36 to 44: Ubuntu 20.04 and 22.04, Debian 11 and 12 | A second extension, built from the same code for the older engine. The X11 version gets the same build. |
+| 2. Old GNOME (merged, #14) | GNOME 3.36 to 44: Ubuntu 20.04 and 22.04, Debian 11 and 12 | A second extension, built from the same code for the older engine. The X11 version gets the same build. |
 | 3. KDE | Plasma 5.27 and later on Wayland | A KWin script. KWin tells scripts where the pointer is (`workspace.cursorPos`). |
 | 4. Sway, Hyprland, COSMIC | Recent versions on Wayland | A see-through layer, plus the pointer position from the desktop: `hyprctl cursorpos`, or the cursor session in `ext-image-copy-capture-v1` |
 | 5. Everything else (last) | Any desktop that lets you choose a pointer theme | A pointer theme: the red dot with a small animated kitten beside it. It moves with the pointer but does not chase it. |
+| Mac | macOS 15 and 26 | An experiment first, see [Mac](#mac-an-experiment-first). It does not wait for phases 3 to 5. |
 
 Cut-off: Ubuntu 20.04, and other systems from the same time on (GNOME 3.36). Ubuntu 18.04 and older are left out.
 
@@ -78,6 +79,39 @@ A pointer theme is a set of pictures and short loops, one for each pointer shape
 - Some apps draw their own pointer, or show only the first picture. The first picture of every loop must therefore look good by itself.
 - Experiment first: how large a pointer can be before desktops cut it off or slow down, and whether the loops play smoothly.
 - `sharppaw off` puts back the pointer theme and size the user had before.
+
+## Mac: an experiment first
+**Goal:** the same as on Windows: a red dot in place of the pointer, and the kitten running after it over every app.
+
+The kitten's looks and behaviour (`src/`) and most of the Windows app (Electron) can be used again. iPhone and iPad are left out: apps there cannot draw over other apps.
+
+| Question to answer | What we know | How sure |
+|---|---|---|
+| 1. Can the kitten float over every app and let clicks through? | Electron has the settings for it: [`setIgnoreMouseEvents`, `setAlwaysOnTop` and `setVisibleOnAllWorkspaces`](https://www.electronjs.org/docs/latest/api/browser-window) | Likely |
+| 2. Can we read the pointer's position and buttons without asking the user for a permission? | [`NSEvent.pressedMouseButtons`](https://developer.apple.com/documentation/appkit/nsevent/pressedmousebuttons) gives the buttons. Apple's page names no permission, but does not rule one out. | To be tested |
+| 3. Can the red dot replace the pointer? | Apple offers no official way for an app in the background | The hard part |
+
+### Three ways to make the dot
+| | Good | Bad |
+|---|---|---|
+| **A. Replace the pointer pictures (try first)** | The dot is the real pointer, as on Windows: no lag | Uses hidden Apple functions. [Mousecape](https://github.com/alexzielenski/Mousecape) works this way, and reports say its official version stopped working with macOS 26. |
+| B. Hide the pointer and draw a dot | Close to the Linux version | Also needs a hidden function, and [the pointer comes back over the Dock](https://developer.apple.com/forums/thread/756199) |
+| C. Keep the arrow and draw a red glow around it | Official functions only, so updates should not break it | The arrow stays visible |
+
+If A fails on macOS 15 or 26, we use C. B is only a last try, because a pointer that comes and goes looks broken. MaCursor, a newer project like Mousecape, is GPL: we may learn from how it behaves, but not copy its code into SharpPaw (MIT).
+
+### The experiment
+1. A small test app on a branch that is never released, answering the three questions.
+2. It runs on GitHub's `macos-15` and `macos-26` computers, which are [free for public projects](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Whether they allow screen pictures is not known yet.
+3. One person with a real Mac tries it: Dock, menu bar, full-screen app, two screens, sleep and wake.
+4. The answers go into this plan. The Mac version is built only after a new approval.
+
+**Stop if** question 1 fails, or if question 2 needs a permission that lets an app watch the keyboard too. SharpPaw should never ask for that.
+
+**Whatever happens,** quitting or crashing must bring the normal pointer back. The experiment checks this for A and B.
+
+### Cost
+Apple's developer programme is [99 USD a year](https://developer.apple.com/programs/whats-included/). Without it, macOS blocks the app until the user goes to System Settings, Privacy & Security, and chooses [Open Anyway](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac). The experiment does not need it. A release should have it.
 
 ## Options for phase 2
 
@@ -118,6 +152,7 @@ none of these        -> offers the pointer theme
 | 1 | `test/gnome/run.sh package` on Ubuntu 26.10 |
 | 2 | The same on Ubuntu 22.04 and Debian 12. Ubuntu 20.04 and Debian 11 need a virtual X11 screen, because their GNOME cannot run without one. Plus an upgrade from the old extension to the new one. |
 | 3, 4 | The desktop in a virtual session with a simulated mouse, then one real computer |
+| Mac | The three questions on macOS 15 and 26, then one real Mac |
 | 5 | The theme loads, every shape has its animation, the click point is exactly on the dot in every picture, and `sharppaw off` restores the old theme |
 
 Everything that works today must keep passing in every phase.
