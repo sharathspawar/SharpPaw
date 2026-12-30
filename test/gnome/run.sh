@@ -2,11 +2,19 @@
 # Checks the extension in an invisible, throwaway GNOME session.
 #   test/gnome/run.sh           tests this folder (safe on your own computer)
 #   test/gnome/run.sh package   tests the installed package; run as root in a container
+# GNOME before 45 needs OLD_TESTS, a folder with driver.js and window.js from linux/classic/build.js.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mode=${1:-folder}
-uuid=sharppaw@sharathspawar.github.io
+new=sharppaw@sharathspawar.github.io classic=sharppaw-classic@sharathspawar.github.io
+major=$(gnome-shell --version | sed 's/[^0-9]*\([0-9]*\).*/\1/')
+uuid=$new other=$classic type=wayland window="gjs -m $here/window.js"
+if [ "$major" -lt 45 ]; then
+  [ "$mode" = package ] || { echo "This folder needs GNOME 45 or later."; exit 2; }
+  uuid=$classic other=$new
+fi
+if [ "$major" -lt 40 ]; then type=x11 window="gjs $OLD_TESTS/window.js"; fi # it cannot run without a screen
 if [ -z "${INSIDE:-}" ]; then
   if [ "$mode" = package ]; then
     [ -f /.dockerenv ] || { echo "The package test is only for a throwaway container."; exit 2; }
@@ -18,7 +26,7 @@ if [ -z "${INSIDE:-}" ]; then
   tmp=$(mktemp -d); chmod 700 "$tmp"; mkdir -m 700 "$tmp/run"
   env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u XDG_SESSION_ID \
     INSIDE=1 TMP="$tmp" HOME="$tmp" XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" \
-    XDG_DATA_HOME="$tmp/data" SHARPPAW_RESULT="$tmp/result" SHARPPAW_WINDOW="$here/window.js" XDG_SESSION_TYPE=wayland \
+    XDG_DATA_HOME="$tmp/data" SHARPPAW_RESULT="$tmp/result" SHARPPAW_WINDOW="$window" XDG_SESSION_TYPE=$type \
     timeout -k 5 150 dbus-run-session -- "$here/run.sh" "$mode" 2>/dev/null
   code=$?; rm -rf "$tmp"; exit $code
 fi
@@ -31,7 +39,8 @@ else
   sharppaw=sharppaw; system=/usr/share/gnome-shell/extensions/$uuid
 fi
 shell_on() {
-  gnome-shell --headless --wayland --virtual-monitor 1280x800 >"$TMP/shell.log" 2>&1 & pid=$!
+  if [ $type = x11 ]; then gnome-shell --x11 >"$TMP/shell.log" 2>&1 & pid=$!
+  else gnome-shell --headless --wayland --virtual-monitor 1280x800 >"$TMP/shell.log" 2>&1 & pid=$!; fi
   for _ in $(seq 40); do
     gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --timeout 5 \
       --method org.freedesktop.DBus.Properties.Get org.gnome.Shell ShellVersion >/dev/null 2>&1 && break
@@ -46,6 +55,11 @@ shell_off() {
   kill -9 $pid
 }
 gnome-shell --version
+if [ $type = x11 ]; then
+  Xvfb :79 -screen 0 1280x800x24 >/dev/null 2>&1 & xvfb=$!
+  trap 'kill $xvfb' EXIT
+  export DISPLAY=:79; sleep 1.5
+fi
 
 if [ "$mode" = package ]; then # like a new user: GNOME was already running during the install
   mv "$system" "$TMP/away"; shell_on; mv "$TMP/away" "$system"
@@ -55,17 +69,31 @@ if [ "$mode" = package ]; then # like a new user: GNOME was already running duri
   gsettings set org.gnome.shell enabled-extensions "[]"; rm -rf "$XDG_CONFIG_HOME/sharppaw" # a second new user
 fi
 cp -r "$here/driver" "$own/driver@sharppaw.test"
+if [ "$major" -lt 45 ]; then cp "$OLD_TESTS/driver.js" "$own/driver@sharppaw.test/extension.js"; fi
 shell_on
 gsettings set org.gnome.shell welcome-dialog-last-shown-version 99 2>/dev/null
-$sharppaw login # the first login switches it on
+said=$($sharppaw login) # the first login switches it on
+case "$said" in *"Log out"*) early="FAIL asks for a new login that is not needed: $said" ;; *) early="PASS no needless request to log out" ;; esac
 gnome-extensions enable driver@sharppaw.test
 for _ in $(seq 120); do grep -q DONE "$SHARPPAW_RESULT" 2>/dev/null && break; sleep 0.5; done
-cat "$SHARPPAW_RESULT" 2>/dev/null || echo "FAIL no result"
+echo "$early" >>"$SHARPPAW_RESULT"; cat "$SHARPPAW_RESULT"
+grep -q DONE "$SHARPPAW_RESULT" || echo "FAIL no result"
 $sharppaw off; $sharppaw login; sleep 1
 case "$(gsettings get org.gnome.shell enabled-extensions)" in
   *"$uuid"*) echo "FAIL switched off, but the next login brought it back" | tee -a "$SHARPPAW_RESULT" ;;
   *) echo "PASS switched off stays off at the next login" ;;
 esac
+if [ "$mode" = package ]; then # as if the system was upgraded and now needs the other extension
+  echo on >"$XDG_CONFIG_HOME/sharppaw/state"
+  gsettings set org.gnome.shell enabled-extensions "['$other']"
+  $sharppaw login; sleep 1
+  list=$(gsettings get org.gnome.shell enabled-extensions)
+  case "$list" in
+    *"'$other'"*) echo "FAIL after an upgrade the wrong extension is still on: $list" | tee -a "$SHARPPAW_RESULT" ;;
+    *"'$uuid'"*) echo "PASS after an upgrade it moves to the right extension" ;;
+    *) echo "FAIL after an upgrade the kitten is gone: $list" | tee -a "$SHARPPAW_RESULT" ;;
+  esac
+fi
 shell_off
 grep -iE "sharppaw|kitten|JS ERROR" "$TMP/shell.log" | head
 grep -q DONE "$SHARPPAW_RESULT" 2>/dev/null && ! grep -q FAIL "$SHARPPAW_RESULT"

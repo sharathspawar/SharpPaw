@@ -2,8 +2,10 @@
 # Switches the kitten on or off: sharppaw [on|off]. Without a word it changes
 # to the other. "sharppaw login" runs at every login: the first time it switches
 # the kitten on, after that it follows what the user chose last.
-# GNOME 45 and later uses the extension, other X11 desktops use overlay.js.
-UUID=sharppaw@sharathspawar.github.io
+# GNOME uses an extension: NEW from 45 on, OLD from 3.36 to 44 (linux/classic).
+# Other X11 desktops use overlay.js.
+NEW=sharppaw@sharathspawar.github.io
+OLD=sharppaw-classic@sharathspawar.github.io
 APP=io.github.sharathspawar.SharpPaw
 want=${1:-toggle}
 case "$want" in on|off|toggle|login) ;; *) echo "Usage: sharppaw [on|off]" >&2; exit 2 ;; esac
@@ -18,19 +20,28 @@ say() {
 }
 
 call() { gdbus call --session --timeout 5 "$@" 2>/dev/null; }
-shell=$(call --dest org.gnome.Shell --object-path /org/gnome/Shell \
+# "3 36" for GNOME 3.36.9, "42 9" for 42.9, nothing for other desktops
+version=$(call --dest org.gnome.Shell --object-path /org/gnome/Shell \
   --method org.freedesktop.DBus.Properties.Get org.gnome.Shell ShellVersion |
-  sed -n "s/[^0-9]*\([0-9]*\).*/\1/p")
+  sed -n "s/[^0-9]*\([0-9][0-9]*\)[^0-9]*\([0-9]*\).*/\1 \2/p")
+major=${version%% *} minor=${version#* }
+uuid='' other=''
+if [ "${major:-0}" -ge 45 ]; then uuid=$NEW other=$OLD
+elif [ "${major:-0}" -ge 40 ] || { [ "${major:-0}" = 3 ] && [ "${minor:-0}" -ge 36 ]; }; then uuid=$OLD other=$NEW
+fi
 
-if [ "${shell:-0}" -ge 45 ]; then
-  list=$(gsettings get org.gnome.shell enabled-extensions)
-  case "$list" in *"'$UUID'"*) now=on ;; *) now=off ;; esac
+listed() { case "$(gsettings get org.gnome.shell enabled-extensions)" in *"'$1'"*) ;; *) return 1 ;; esac; }
+if [ -n "$uuid" ]; then
+  if listed "$uuid"; then now=on; else now=off; fi
+elif [ -n "$major" ]; then
+  if [ "$want" = login ]; then exit; fi
+  say "GNOME $major is too old. SharpPaw needs GNOME 3.36 or newer."
+  exit 1
 elif [ "$XDG_SESSION_TYPE" = wayland ] || [ -z "$DISPLAY" ]; then
   if [ "$want" = login ]; then exit; fi
-  say "This desktop is not supported on Wayland. Pick an X11 (Xorg) session at the login screen."
+  say "Not possible on this desktop with Wayland. Choose X11 (Xorg) when you log in."
   exit 1
 else
-  shell=
   case "$(call --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
     --method org.freedesktop.DBus.NameHasOwner $APP)" in *true*) now=on ;; *) now=off ;; esac
 fi
@@ -39,27 +50,35 @@ case "$want" in
   toggle) if [ "$now" = on ]; then want=off; else want=on; fi ;;
   login)
     if [ "$chosen" = off ]; then exit; fi
-    if [ -n "$shell" ] && [ -n "$chosen" ]; then exit; fi # GNOME remembers by itself
+    # GNOME remembers by itself, unless an upgrade means it now needs the other extension.
+    if [ -n "$uuid" ] && [ -n "$chosen" ] && ! listed "$other"; then exit; fi
     want=on ;;
 esac
 remember "$want"
 
-if [ -z "$shell" ]; then
+if [ -z "$uuid" ]; then
   export GDK_BACKEND=x11
+  # gjs before 1.68 cannot read overlay.js
+  minor=$(gjs --version 2>/dev/null | sed -n 's/^gjs 1\.\([0-9]*\).*/\1/p')
+  if [ "${minor:-99}" -lt 68 ]; then exec gjs /usr/share/sharppaw/linux/overlay-classic.js "$want"; fi
   exec gjs -m /usr/share/sharppaw/linux/overlay.js "$want"
 fi
+if listed "$other"; then gnome-extensions disable "$other"; fi
 if [ "$want" = off ]; then
-  if [ "$now" = on ]; then gnome-extensions disable "$UUID"; fi
+  if [ "$now" = on ]; then gnome-extensions disable "$uuid"; fi
   exit
 fi
-if gnome-extensions info "$UUID" >/dev/null 2>&1; then
-  exec gnome-extensions enable "$UUID"
-fi
+# Not "gnome-extensions info": before GNOME 40 that needs a helper that may be missing.
+case "$(call --dest org.gnome.Shell --object-path /org/gnome/Shell \
+  --method org.gnome.Shell.Extensions.GetExtensionInfo "$uuid")" in
+  *"'uuid'"*) exec gnome-extensions enable "$uuid" ;;
+esac
 # Just installed: GNOME only looks for new extensions at login.
 if [ "$now" = off ]; then
+  list=$(gsettings get org.gnome.shell enabled-extensions)
   case "$list" in
-    *"[]") list="['$UUID']" ;;
-    *) list="${list%]}, '$UUID']" ;;
+    *"[]") list="['$uuid']" ;;
+    *) list="${list%]}, '$uuid']" ;;
   esac
   gsettings set org.gnome.shell enabled-extensions "$list"
 fi

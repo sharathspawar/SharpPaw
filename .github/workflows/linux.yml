@@ -10,12 +10,19 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm ci --ignore-scripts
       - run: npm test
       - run: test/apt/check.sh
       - run: sudo apt-get update -q && sudo apt-get install -yq rpm
       - run: linux/build.sh
+      - name: Tests for GNOME before 45
+        run: |
+          node linux/classic/build.js test/gnome/driver/extension.js old-tests/driver.js
+          node linux/classic/build.js test/gnome/window.js old-tests/window.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: linux, path: dist/ }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: old-tests, path: old-tests/ }
 
   x11:
     name: ${{ matrix.name }}
@@ -28,15 +35,20 @@ jobs:
         include:
           - { name: x11, os: ubuntu-24.04 }
           - { name: x11-old, os: ubuntu-22.04 } # its JavaScript engine is from 2021
+          - { name: 'x11 (ubuntu:20.04)', os: ubuntu-24.04, container: 'ubuntu:20.04' }
+    container: ${{ matrix.container }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: linux, path: dist }
-      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ./dist/*.deb xvfb xfwm4 xdotool x11-utils x11-xserver-utils imagemagick dbus-x11 adwaita-icon-theme
+      - run: |
+          sudo=$(command -v sudo || true) # a container has none, and needs none
+          $sudo apt-get update -q
+          $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends ./dist/*.deb xvfb xfwm4 xdotool x11-utils x11-xserver-utils imagemagick dbus-x11 adwaita-icon-theme
       - run: dbus-run-session -- python3 test/x11/test.py shots
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: '${{ matrix.name }}-pictures', path: shots/ }
+        with: { name: "${{ matrix.container && 'x11-2004' || matrix.name }}-pictures", path: shots/ }
 
   gnome:
     needs: build
@@ -45,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ['ubuntu:24.04', 'debian:13', 'fedora:41', 'fedora:43', 'ubuntu:26.04']
+        image: ['ubuntu:20.04', 'debian:11', 'ubuntu:22.04', 'debian:12', 'ubuntu:24.04', 'debian:13', 'fedora:41', 'fedora:43', 'ubuntu:26.04']
     container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,9 +67,13 @@ jobs:
         run: |
           if command -v apt-get; then
             export DEBIAN_FRONTEND=noninteractive
+            # Debian 11's security packages now live on the archive server
+            if grep -q bullseye /etc/os-release; then sed -i 's|http://deb.debian.org/debian-security|http://archive.debian.org/debian-security|' /etc/apt/sources.list; fi
             apt-get update -q
-            apt-get install -yq --no-install-recommends ./dist/*.deb gnome-shell dbus-daemon dbus-user-session dconf-gsettings-backend libgl1-mesa-dri libegl-mesa0 procps
+            apt-get install -yq --no-install-recommends ./dist/*.deb gnome-shell dbus dbus-user-session dconf-gsettings-backend libgl1-mesa-dri libegl-mesa0 procps xvfb
           else
             dnf install -yq ./dist/*.rpm gnome-shell dbus-daemon dconf mesa-dri-drivers mesa-libEGL procps-ng
           fi
-      - run: test/gnome/run.sh package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: old-tests, path: old-tests }
+      - run: OLD_TESTS=$PWD/old-tests test/gnome/run.sh package

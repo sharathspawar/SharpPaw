@@ -96,8 +96,14 @@ check("red dot on the pointer", r > 200 and g < 80 and b < 80, (r, g, b))
 
 mouse("mousemove", 300, 400)
 time.sleep(3)
-expect("slow move: walk", "walk", lambda: glide(300, 400, 420, 400, 1500))
-expect("stop: catch", "catch", lambda: time.sleep(1.2))
+def walk_and_stop():
+    glide(300, 400, 420, 400, 1500)
+    time.sleep(1.2)
+
+
+seen = [r["action"] for r in seen_during(walk_and_stop)]
+check("slow move: walk", "walk" in seen, f"saw {','.join(dict.fromkeys(seen))}")
+check("stop: catch", "walk" in seen and "catch" in seen[seen.index("walk"):])
 expect("fast move: run", "run", lambda: (glide(420, 400, 950, 420, 200), time.sleep(0.3)))
 time.sleep(2)
 for button, action in ((1, "pawLeft"), (3, "pawRight"), (2, "bothPaws")):
@@ -149,7 +155,7 @@ except subprocess.TimeoutExpired:
     pass
 check("off: it stops", app.poll() is not None)
 run("sharppaw", "login")  # returns at once if it stays off, see the next check
-check("off: the next login leaves it off", not subprocess.run(["pgrep", "-f", "sharppaw/linux/overlay.js"]).returncode == 0)
+check("off: the next login leaves it off", not subprocess.run(["pgrep", "-f", "sharppaw/linux/overlay"]).returncode == 0)
 mouse("mousemove", *SPOT)
 time.sleep(0.7)
 check("off: real pointer is back", arrow("7-off"))
@@ -157,20 +163,23 @@ check("off: real pointer is back", arrow("7-off"))
 app = start("sharppaw", stdout=open(log, "w"), stderr=subprocess.STDOUT, start_new_session=True)
 time.sleep(2.5)
 hidden = not arrow("8-on-again")
-subprocess.run(["pkill", "-9", "-f", "sharppaw/linux/overlay.js"])
+subprocess.run(["pkill", "-9", "-f", "sharppaw/linux/overlay"])
 time.sleep(1)
 check("after a crash the real pointer is back", hidden and arrow("9-crash"))
 
 # An error while it runs: a copy of the app that fails as soon as the kitten has to follow.
 broken = os.path.join(tempfile.mkdtemp(), "sharppaw")
 shutil.copytree("/usr/share/sharppaw", broken)
-brain = os.path.join(broken, "src", "brain.js")
+# gjs before 1.68 runs overlay-classic.js, which has the brain inside.
+old = int(run("gjs", "--version").stdout.split(".")[1]) < 68
+overlay = os.path.join(broken, "linux", "overlay-classic.js" if old else "overlay.js")
+brain = overlay if old else os.path.join(broken, "src", "brain.js")
 code, line = open(brain).read(), "  const busy = "
 assert code.count(line) == 1
 with open(brain, "w") as f:
     f.write(code.replace(line, "  if (distance > 100) throw new Error('made by the test');\n" + line))
 env["GDK_BACKEND"] = "x11"
-app = start("gjs", "-m", os.path.join(broken, "linux", "overlay.js"), "on", stdout=open(log, "w"), stderr=subprocess.STDOUT)
+app = start("gjs", *([] if old else ["-m"]), overlay, "on", stdout=open(log, "w"), stderr=subprocess.STDOUT)
 time.sleep(2.5)
 hidden = not arrow("10-before-error")
 mouse("mousemove", 300, 300)

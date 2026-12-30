@@ -1,0 +1,7 @@
+{
+  "uuid": "sharppaw-classic@sharathspawar.github.io",
+  "name": "SharpPaw",
+  "description": "Replaces the mouse pointer with an animated kitten.",
+  "shell-version": ["3.36", "3.38", "40", "41", "42", "43", "44"],
+  "url": "https://github.com/sharathspawar/SharpPaw"
+}

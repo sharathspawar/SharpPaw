@@ -2,5 +2,5 @@
   "uuid": "driver@sharppaw.test",
   "name": "SharpPaw test driver",
   "description": "Moves a simulated mouse and checks what the kitten does.",
-  "shell-version": ["45", "46", "47", "48", "49", "50"]
+  "shell-version": ["3.36", "3.38", "42", "43", "45", "46", "47", "48", "49", "50"]
 }
