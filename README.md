@@ -25,20 +25,21 @@ Get `SharpPaw-Setup-*.exe` from the [releases page](https://github.com/sharathsp
 
 | Desktop | Works? |
 |---|---|
-| GNOME 45 to 50 (Ubuntu, Fedora) | Yes |
+| GNOME 3.36 to 50 (Ubuntu 20.04 or newer, Debian 11 or newer, Fedora) | Yes |
 | XFCE, Cinnamon, MATE, KDE Plasma on X11 | Yes, with window effects (compositing) on |
 | Other desktops on Wayland | No, Wayland does not let an app follow the pointer there |
 
 ### Ubuntu, Debian, Mint
 
 ```bash
+sudo mkdir -p /etc/apt/keyrings
 sudo wget -qO /etc/apt/keyrings/sharppaw.gpg https://sharathspawar.github.io/SharpPaw/sharppaw.gpg
 echo "deb [signed-by=/etc/apt/keyrings/sharppaw.gpg] https://sharathspawar.github.io/SharpPaw/apt ./" | sudo tee /etc/apt/sources.list.d/sharppaw.list
 sudo apt update
 sudo apt install sharppaw
 ```
 
-The first two lines are needed only once. New versions then arrive with your normal updates.
+The first three lines are needed only once. New versions then arrive with your normal updates.
 
 ### Fedora
 
