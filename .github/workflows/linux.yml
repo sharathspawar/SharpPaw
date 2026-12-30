@@ -62,8 +62,10 @@ jobs:
         run: |
           if command -v apt-get; then
             export DEBIAN_FRONTEND=noninteractive
+            # Debian 11's security packages now live on the archive server
+            if grep -q bullseye /etc/os-release; then sed -i 's|http://deb.debian.org/debian-security|http://archive.debian.org/debian-security|' /etc/apt/sources.list; fi
             apt-get update -q
-            apt-get install -yq --no-install-recommends ./dist/*.deb gnome-shell dbus-daemon dbus-user-session dconf-gsettings-backend libgl1-mesa-dri libegl-mesa0 procps xvfb
+            apt-get install -yq --no-install-recommends ./dist/*.deb gnome-shell dbus dbus-user-session dconf-gsettings-backend libgl1-mesa-dri libegl-mesa0 procps xvfb
           else
             dnf install -yq ./dist/*.rpm gnome-shell dbus-daemon dconf mesa-dri-drivers mesa-libEGL procps-ng
           fi

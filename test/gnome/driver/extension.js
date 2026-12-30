@@ -108,11 +108,15 @@ export default class Driver extends Extension {
 
     // Only a linked project folder may pick up a changed brain.js.
     const linked = GLib.file_test(ext.path, GLib.FileTest.IS_SYMLINK), before = app._brain;
-    ext.dir.get_child('src').get_child('brain.js').set_attribute_uint64('time::modified',
-      Math.floor(GLib.get_real_time() / 1e6), Gio.FileQueryInfoFlags.NONE, null);
-    await wait(1500);
-    this.check(linked ? 'project folder: a saved brain.js is loaded' : 'installed: a changed brain.js is ignored',
-      (app._brain !== before) === linked);
+    const brainFile = ext.dir.get_child('src').get_child('brain.js');
+    if (ext.uuid === UUIDS[1]) {
+      this.check('installed: everything is in one file, so there is no brain.js to change', !brainFile.query_exists(null));
+    } else {
+      brainFile.set_attribute_uint64('time::modified', Math.floor(GLib.get_real_time() / 1e6), Gio.FileQueryInfoFlags.NONE, null);
+      await wait(1500);
+      this.check(linked ? 'project folder: a saved brain.js is loaded' : 'installed: a changed brain.js is ignored',
+        (app._brain !== before) === linked);
+    }
 
     Main.extensionManager.disableExtension(ext.uuid);
     await wait(500);
