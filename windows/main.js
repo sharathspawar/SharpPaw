@@ -21,6 +21,8 @@ const here = (name) => fileURLToPath(new URL(name, import.meta.url));
 let windows = []; // { win, bounds }, one per screen
 let left = 0, width = 0; // all screens together
 const problems = []; // when a part of the app crashed
+let helper; // the program that puts the normal pointer back
+let graphics = null, graphicsLost = 0; // the number of the graphics part, and when we last lost it
 let tray; // kept here, or the icon disappears
 
 function stop(err) {
@@ -40,9 +42,29 @@ function retry(part, err) {
 /** The helper puts the normal pointer back when this app is gone. */
 function startHelper() {
   // detached: otherwise Windows ends it together with a crashed app.
-  const helper = fork(here('restore.js'), [], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  helper = fork(here('restore.js'), [], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
   helper.on('error', () => {}); // 'exit' follows
   helper.on('exit', () => retry(startHelper, 'The helper for the normal pointer does not run.'));
+}
+
+const alive = (pid) => {
+  try { return process.kill(pid, 0); } catch (err) { return err.code === 'EPERM'; }
+};
+
+function noGraphics() {
+  if (Date.now() - graphicsLost < 1000) return; // Electron told us, and we saw it ourselves
+  graphicsLost = Date.now();
+  graphics = null;
+  retry(openWindows, 'The graphics part keeps crashing.');
+}
+
+/** Every second. Electron does not always tell us that the graphics part is gone, so look. */
+function check() {
+  if (helper.connected) helper.send('alive', () => {}); // a failure means it is gone, and 'exit' follows
+  const pid = app.getAppMetrics().find(({ type }) => type === 'GPU')?.pid;
+  if (LOG && pid !== graphics) appendFileSync(`${LOG}.problems`, `${Date.now()} graphics part: ${pid}, was ${graphics}\n`);
+  if (graphics && !alive(graphics)) noGraphics();
+  else if (pid && alive(pid)) graphics = pid;
 }
 
 function openWindows() {
@@ -133,7 +155,7 @@ if (atLogin && existsSync(STATE) && readFileSync(STATE, 'utf8') === 'off') {
   });
   app.on('child-process-gone', (_event, { type, reason, exitCode }) => {
     if (LOG) appendFileSync(`${LOG}.problems`, `${Date.now()} gone: ${type} ${reason} ${exitCode}\n`);
-    if (type === 'GPU') retry(openWindows, 'The graphics part keeps crashing.');
+    if (type === 'GPU') noGraphics();
   });
   app.on('window-all-closed', () => {});   // windows are reopened when a screen is plugged in
   app.whenReady().then(() => {
@@ -144,6 +166,7 @@ if (atLogin && existsSync(STATE) && readFileSync(STATE, 'utf8') === 'off') {
     addTray();
     showDot();
     run();
+    setInterval(check, 1000);
     // Windows loads its own pointers again at these moments.
     const again = () => setTimeout(showDot, 1000);
     powerMonitor.on('resume', again);

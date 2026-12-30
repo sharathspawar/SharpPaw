@@ -268,10 +268,22 @@ time.sleep(3)
 picture_off = picture("19-no-effects")
 black = sum(max(p) < 20 for p in pixels(picture_off, SPOT[0] - 60, SPOT[1] - 40, 20))
 check("window effects switched off: no black box, and the real pointer is back", black < 200 and arrow("19-no-effects"), f"{black} black pixels")
-wm = start("xfwm4", "--replace", "--compositor=on", stderr=subprocess.DEVNULL)
-time.sleep(4)
-check("window effects on again: the kitten is back", app.poll() is None and red("20-effects-again"))
-if not results[-1]:
+lost, back = [], 0  # moments without any pointer, and how often the dot came back
+for i in range(4):  # several times: the effects are not always ready at the same moment
+    if i:
+        wm = start("xfwm4", "--replace", "--compositor=off", stderr=subprocess.DEVNULL)
+        time.sleep(1.5)
+    wm = start("xfwm4", "--replace", "--compositor=on", stderr=subprocess.DEVNULL)
+    begin, before = time.time(), True
+    while time.time() - begin < 4:
+        now = red("20-moment") or arrow("20-moment")
+        if not now and not before:  # twice in a row, so not just between the two
+            lost.append(f"round {i + 1} after {time.time() - begin:.1f} s")
+        before = now
+    back += red(f"20-effects-again-{i + 1}")
+check("window effects on again, 4 times: the kitten is back", app.poll() is None and back == 4, f"{back} of 4")
+check("window effects on again: never a moment without a pointer", not lost, f"{lost[:6]}")
+if not all(results[-2:]):
     print(run("xwininfo", "-root", "-tree").stdout, open(log).read()[-600:], flush=True)
 clean()
 

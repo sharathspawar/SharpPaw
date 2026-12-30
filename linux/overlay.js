@@ -77,8 +77,8 @@ function start(app) {
   };
   place();
 
-  // The dot is showing, so the real pointer can go. The helper brings it back when we
-  // exit, and also when we are frozen: then it no longer hears from us.
+  // The helper hides the real pointer. It brings it back when we exit, and also when
+  // we are frozen: then it no longer hears from us.
   let hider = null;
   const hidePointer = () => {
     const mine = Gio.Subprocess.new(['python3', HELPER], Gio.SubprocessFlags.STDIN_PIPE);
@@ -92,7 +92,44 @@ function start(app) {
     hider = null;
     old?.force_exit();
   };
-  hidePointer();
+
+  /** Is the red of the dot really on the screen, where we put it? */
+  const dotSeen = () => {
+    try {
+      const at = (v, size) => Math.max(0, Math.min(size - 4, Math.round(v) - 2));
+      const spot = Gdk.pixbuf_get_from_window(root, at(x, root.get_width()), at(y, root.get_height()), 4, 4);
+      const colours = spot.get_pixels(), step = spot.get_n_channels();
+      for (let i = 0; i + 2 < 4 * step; i += step) if (colours[i] > 200 && colours[i + 1] < 80 && colours[i + 2] < 80) return true;
+    } catch (err) { /* it cannot look at the screen */ }
+    return false;
+  };
+
+  // The real pointer goes only when the dot is seen. Window effects that have just started,
+  // at login for example, may not draw our windows yet: then show them once more.
+  let playing = false, coming = false;
+  const come = () => {
+    if (coming || playing) return;
+    coming = true;
+    let waits = 0;
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+      if (!screen.is_composited()) { coming = false; return GLib.SOURCE_REMOVE; }
+      waits++;
+      if ((waits > 1 && dotSeen()) || waits > 100) { // after 10 seconds the effects are ready, even if we cannot look
+        if (LOG) print(`the dot is there after ${waits}`);
+        coming = false;
+        playing = true;
+        hidePointer();
+        return GLib.SOURCE_REMOVE;
+      }
+      if (waits % 10 === 0) { body.hide(); dot.hide(); }
+      [x, y] = readMouse();
+      place();
+      body.show();
+      dot.show();
+      return GLib.SOURCE_CONTINUE;
+    });
+  };
+  come();
   GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
     if (!GLib.file_test(HELPER, GLib.FileTest.EXISTS)) app.quit(); // SharpPaw was removed
     else hider?.get_stdin_pipe().write_bytes(GLib.Bytes.new(new Uint8Array([46])), null);
@@ -101,27 +138,17 @@ function start(app) {
 
   // Without window effects our see-through windows would be black boxes, so rest until
   // they are back. KDE switches them off during some full-screen games.
-  const rest = () => {
-    if (screen.is_composited() || !hider) return;
+  screen.connect('composited-changed', () => {
+    if (screen.is_composited()) { come(); return; }
+    playing = false;
     body.hide();
     dot.hide();
     showPointer();
-  };
-  const goOn = () => {
-    if (!screen.is_composited() || hider) return;
-    body.show();
-    dot.show();
-    hidePointer();
-  };
-  screen.connect('composited-changed', () => {
-    rest();
-    // The effects need a moment before they notice new windows.
-    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => { goOn(); return GLib.SOURCE_REMOVE; });
   });
 
   let last = clock(), ticks = 0;
   const frame = () => {
-    if (!hider) return; // resting, see above
+    if (!playing) return; // resting, see above
     const now = clock();
     let buttons;
     [x, y, buttons] = readMouse();

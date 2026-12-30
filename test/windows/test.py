@@ -256,7 +256,7 @@ check("the drawing part crashes: the screen stays visible", window_visible("5-re
 
 def show(when):
     print("INFO", when, "gpu:", [(p.pid, p.status()) for p in parts("--type=gpu-process")], "renderer:", [p.pid for p in parts("--type=renderer")],
-          "app:", app.poll(), open(LOG + ".problems").read().splitlines()[-4:] if os.path.exists(LOG + ".problems") else "no problems noted", flush=True)
+          "app:", app.poll(), "log:", os.path.getsize(LOG), open(LOG + ".problems").read().splitlines()[-4:] if os.path.exists(LOG + ".problems") else "no problems noted", flush=True)
 
 
 show("before")
@@ -280,6 +280,10 @@ before = clicks()
 move(520, 420); button(2); button(4)
 time.sleep(1)
 check("frozen: clicks still reach the window below", clicks() - before == 1 and window_visible("7-frozen") > 0.8, f"{clicks() - before} of 1")
+check("frozen: the normal pointer comes back by itself", *normal_back("frozen-alone", 10))
+main.resume()
+check("it goes on: the dot is back", wait_for(lambda: dots() == 3, 5))
+main.suspend()
 main.kill()
 check("frozen, then ended in the task manager: the normal pointer is back", *normal_back("frozen"))
 stop_all()
