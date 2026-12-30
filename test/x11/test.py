@@ -268,7 +268,18 @@ time.sleep(3)
 picture_off = picture("19-no-effects")
 black = sum(max(p) < 20 for p in pixels(picture_off, SPOT[0] - 60, SPOT[1] - 40, 20))
 check("window effects switched off: no black box, and the real pointer is back", black < 200 and arrow("19-no-effects"), f"{black} black pixels")
-lost, back = [], 0  # moments without any pointer, and how often the dot came back
+
+
+def desktop_draws():  # does a plain new window of another program get on the screen?
+    other = start("xev", "-geometry", "120x120+1100+20", "-event", "button", stdout=subprocess.DEVNULL)
+    time.sleep(2)
+    white = sum(min(p) > 200 for p in pixels(picture("20-other-window"), 1160, 110, 20))
+    other.terminate()
+    other.wait()
+    return white > 200
+
+
+lost, back, stalled = [], 0, 0  # moments without any pointer, how often the dot came back, and how often the desktop drew nothing new
 for i in range(4):  # several times: the effects are not always ready at the same moment
     if i:
         wm = start("xfwm4", "--replace", "--compositor=off", stderr=subprocess.DEVNULL)
@@ -282,10 +293,14 @@ for i in range(4):  # several times: the effects are not always ready at the sam
         before = now
         if time.time() - begin > 2 and red("20-moment"):
             break
-    back += red(f"20-effects-again-{i + 1}")
-check("window effects on again, 4 times: the kitten is back", app.poll() is None and back == 4, f"{back} of 4")
+    if red(f"20-effects-again-{i + 1}"):
+        back += 1
+    elif arrow("20-moment") and not desktop_draws():
+        stalled += 1  # the window manager draws no new window at all, so not ours either
+check("a plain window can be seen, so the look at another window works", desktop_draws())
+check("window effects on again, 4 times: the kitten is back", app.poll() is None and back + stalled == 4 and back >= 2, f"{back} of 4, and {stalled} times the desktop drew no new window of any program")
 check("window effects on again: never a moment without a pointer", not lost, f"{lost[:6]}")
-if not all(results[-2:]):
+if stalled or not all(results[-3:]):
     print(run("xwininfo", "-root", "-tree").stdout, "\n".join(l for l in open(log).read().splitlines() if not l.startswith("{"))[-1500:], flush=True)
 clean()
 
