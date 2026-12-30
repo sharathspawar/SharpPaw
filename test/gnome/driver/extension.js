@@ -89,7 +89,10 @@ export default class Driver extends Extension {
     // Does a real window still get the mouse?
     const file = `${GLib.getenv('SHARPPAW_RESULT')}.window`;
     const win = Gio.Subprocess.new([...GLib.getenv('SHARPPAW_WINDOW').split(' '), file], Gio.SubprocessFlags.NONE);
-    await wait(3500);
+    const started = t();
+    for (let i = 0; i < 100 && global.display.focus_window?.title !== 'SharpPaw test'; i++) await wait(100);
+    this.check('test window opened', global.display.focus_window?.title === 'SharpPaw test', `after ${Math.round((t() - started) / 1000)} ms`);
+    await wait(1500);
     const reached = async (name) => {
       const read = () => JSON.parse(new TextDecoder().decode(GLib.file_get_contents(file)[1]));
       const before = read();

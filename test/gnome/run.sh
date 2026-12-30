@@ -72,10 +72,12 @@ cp -r "$here/driver" "$own/driver@sharppaw.test"
 if [ "$major" -lt 45 ]; then cp "$OLD_TESTS/driver.js" "$own/driver@sharppaw.test/extension.js"; fi
 shell_on
 gsettings set org.gnome.shell welcome-dialog-last-shown-version 99 2>/dev/null
-$sharppaw login # the first login switches it on
+said=$($sharppaw login) # the first login switches it on
+case "$said" in *"Log out"*) early="FAIL asks for a new login that is not needed: $said" ;; *) early="PASS no needless request to log out" ;; esac
 gnome-extensions enable driver@sharppaw.test
 for _ in $(seq 120); do grep -q DONE "$SHARPPAW_RESULT" 2>/dev/null && break; sleep 0.5; done
-cat "$SHARPPAW_RESULT" 2>/dev/null || echo "FAIL no result"
+echo "$early" >>"$SHARPPAW_RESULT"; cat "$SHARPPAW_RESULT"
+grep -q DONE "$SHARPPAW_RESULT" || echo "FAIL no result"
 $sharppaw off; $sharppaw login; sleep 1
 case "$(gsettings get org.gnome.shell enabled-extensions)" in
   *"$uuid"*) echo "FAIL switched off, but the next login brought it back" | tee -a "$SHARPPAW_RESULT" ;;

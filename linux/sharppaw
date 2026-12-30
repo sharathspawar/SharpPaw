@@ -68,9 +68,11 @@ if [ "$want" = off ]; then
   if [ "$now" = on ]; then gnome-extensions disable "$uuid"; fi
   exit
 fi
-if gnome-extensions info "$uuid" >/dev/null 2>&1; then
-  exec gnome-extensions enable "$uuid"
-fi
+# Not "gnome-extensions info": before GNOME 40 that needs a helper that may be missing.
+case "$(call --dest org.gnome.Shell --object-path /org/gnome/Shell \
+  --method org.gnome.Shell.Extensions.GetExtensionInfo "$uuid")" in
+  *"'uuid'"*) exec gnome-extensions enable "$uuid" ;;
+esac
 # Just installed: GNOME only looks for new extensions at login.
 if [ "$now" = off ]; then
   list=$(gsettings get org.gnome.shell enabled-extensions)

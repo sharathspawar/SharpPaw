@@ -31,6 +31,7 @@ await build({
   globalName: 'SharpPaw',
   target: 'firefox68', // gjs 1.64 in Ubuntu 20.04
   charset: 'utf8',
+  supported: { 'dynamic-import': false }, // gjs 1.64 refuses the whole file if it sees import()
   // Newer than gjs 1.64:
   define: { 'console.error': 'oldError', TextDecoder: 'OldTextDecoder', 'import.meta.url': 'OLD_URL' },
   banner: { js: `// Made by linux/classic/build.js from ${input}. Change that file, not this one.
