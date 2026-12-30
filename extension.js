@@ -59,8 +59,8 @@ function everyFrame(actor, draw) {
     timeline = new Clutter.Timeline({ actor, duration: 1000, repeat_count: -1 });
   } catch {
     // GNOME 3.36: a timeline takes no actor there, and on a slow computer it leaves no
-    // time for anything else, so the desktop freezes. A timer lets the rest go first.
-    const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 16, () => { draw(); return GLib.SOURCE_CONTINUE; });
+    // time for anything else, so the desktop freezes. A timer takes turns with the rest.
+    const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => { draw(); return GLib.SOURCE_CONTINUE; });
     return () => GLib.source_remove(id);
   }
   timeline.connect('new-frame', draw);
